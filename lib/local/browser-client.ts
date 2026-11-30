@@ -16,6 +16,11 @@ function readSession(): Session | null {
   } catch { return null; }
 }
 
+/** The signed-in person's token, for plain fetch calls (the PDF download) that need to say who is asking. */
+export function sessionToken() {
+  return readSession()?.access_token;
+}
+
 function writeSession(value: Session | null) {
   if (typeof window === "undefined") return;
   if (value) localStorage.setItem(STORAGE_KEY, JSON.stringify(value));

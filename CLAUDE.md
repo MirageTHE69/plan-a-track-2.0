@@ -1,72 +1,130 @@
-# Plan A Track: project guide
+# Plan A Track (plannertech.in): project guide
 
-Read this first, along with `AGENTS.md`. It gives the shape of the project, how the code fits together, what has been built so far, and the rules to follow when changing it.
+Read this first, along with `AGENTS.md`. It covers what the product is, where it runs, how to run it locally, how to deploy, how the code fits together, every feature built so far, and the rules for changing it.
 
 ## What it is
 
-Plan A Track is a multi-tenant SaaS for catering businesses in India, mostly in Gujarat. Each caterer (a tenant) handles the whole job in it:
+Plan A Track is a multi-tenant SaaS for catering businesses in India, mostly in Gujarat. Each caterer (a tenant) runs the whole job in it:
 - enquiries, quotations and bookings (orders);
 - the menu, packages and recipes;
 - kitchen, purchase and stock, cutlery, staff;
 - billing (GST invoices) and reports.
 
-Client documents (quotation, confirmation, menu card, invoice) can be printed in English, Hindi or Gujarati.
+Client documents (quotation, confirmation, menu card, invoice, letterhead menu) print in English, Hindi or Gujarati. Live customers include Shyam Caterers (Vadodara) and Book A Caterer.
+
+## Where it runs
+
+| Thing | Value |
+|---|---|
+| Live site | https://plannertech.in (public home `/welcome`, platform admin `/admin`) |
+| Server | DigitalOcean droplet `64.227.182.230`, Ubuntu 24.04, 1 vCPU, 1 GB RAM (Bangalore) |
+| Site folder | `/var/www/sites/plan-a-track` |
+| Releases | `releases/<yyyymmdd-name>/` (source, `node_modules`, `.next`); `current` is a symlink to the live one |
+| Settings | `shared/.env.production` (root and www-data only) |
+| Uploaded media | `uploads/media/<tenant id>/...` (customer files; back up before any move) |
+| App service | systemd `plan-a-track.service`: user www-data, `npm run start -- -p 3000 -H 127.0.0.1` in `current` |
+| Web server | nginx in front (plannertech.in, www, and an sslip.io name), certificates by certbot |
+| Database | PostgreSQL 16 on the droplet, database `plan_a_track` |
+| Git | https://github.com/MirageTHE69/plan-a-track-2.0 (this repo, from 30 Nov 2026). The older Supabase-era repo, carnage2021/plan-a-track-v1.0, is history only. |
+
+History: until 24 Nov 2026 the app ran on Vercel with Supabase (Postgres, Auth, Storage). DevOps moved it to the droplet: their own PostgreSQL, sign-in and file storage, behind a layer that keeps the old Supabase-style calls working (see "How the code works").
 
 ## Stack
 
 | Part | Choice |
 |---|---|
-| Framework | Next.js 16.4 (App Router), React 19.3, TypeScript |
-| Data | Supabase (Postgres, Auth, Storage, row-level security per tenant) |
+| Framework | Next.js 16.4 (App Router, Turbopack), React 19.3, TypeScript, Node 22 |
+| Data | PostgreSQL 16 with row-level security per tenant, reached only through the app's own API routes |
+| Sign-in | Email and password, bcrypt hashes, signed session tokens (jose, HS256, 7 days) kept in the browser's localStorage and sent as `Authorization: Bearer`. Reset links last 15 minutes and stop working after a password change |
+| Files | On the server's disk (`UPLOAD_DIR/media/<tenant>/...`), served by `/api/local/storage/public/media/...` |
+| Email | Password reset and magic links by Resend, SMTP or the Gmail API, set up in `/admin` |
 | State | Zustand stores in `lib/` (`store.ts` is the main one) |
 | Styling | Tailwind CSS v4, components in `components/ui` |
 | Excel | `read-excel-file` (all sheets), `exceljs` for the example files |
-| PDF | `/api/pdf` prints the `/print/[kind]/[id]` page with headless Chrome |
+| PDF | `/api/pdf` opens the `/print/[kind]/[id]` page in headless Chrome (`CHROME_PATH`) and saves it as A4; `pdf-lib` lays menus over uploaded letterheads |
 
 **Next.js 16 differs from older versions.** Check `node_modules/next/dist/docs/` before using a Next API you are unsure of.
 
-## Run it
+## Settings (environment)
 
-```bash
-npm install
-npm run dev                                  # http://localhost:3000
-npx next build && npx next start -p 3210 -H 0.0.0.0   # production build, open on the local network
-npx tsc --noEmit && npx eslint <files>       # checks before every commit
+Never committed (`.env*` is git-ignored). Production values exist only in `shared/.env.production` on the server.
+
+| Name | What |
+|---|---|
+| `DATABASE_URL` | The app's login, `plan_authenticator` (row-level security applies) |
+| `DATABASE_ADMIN_URL` | `plan_admin` (bypasses row-level security; server-side admin work only) |
+| `LOCAL_AUTH_SECRET` | Signs session, reset and magic-link tokens. Changing it signs everyone out |
+| `UPLOAD_DIR` | Folder holding `media/` |
+| `APP_ORIGIN` | Public address, used in email links |
+| `CHROME_PATH` | Chrome or chrome-headless-shell for PDFs (the server has none installed by the OS) |
+| `RESEND_API_KEY`, `MAIL_FROM` | Optional email by Resend; otherwise SMTP or Gmail from `/admin` |
+
+## Run it locally (Windows, this machine)
+
+The local copy is the folder `PLANNERTECH`; tools sit beside it in `PLANNERTECH-tools` (not in git):
+- `node22/`: portable Node 22.23.5, the server's version. The machine's own Node is 20.12, which cannot build this app (Tailwind's `magic-string` is ESM-only). Put it first on the Windows PATH, in PowerShell: `$env:Path = "<tools>\node22;" + $env:Path`.
+- PostgreSQL 16 from the npm package `@embedded-postgres/windows-x64` (the EDB installer download is blocked here). Data in `pgdata/`; start it with `node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe -D pgdata -o "-p 5432 -c listen_addresses=localhost" -l pg.log start`. Superuser `postgres`, and the roles `plan_authenticator` and `plan_admin` with local-only passwords set in `load-db.cjs` and used by `.env.local` (neither is in git).
+- `load-db.cjs <db.sql>`: drops and reloads `plan_a_track` from a plain dump of the live database (`pg_dump --inserts --rows-per-insert=200 plan_a_track` on the server), creating the same roles.
+- `smoke.mjs <url> <out>`: signs in as Shyam on the local copy (it sets a local-only password, `localtest123`), opens the main screens and downloads every order PDF.
+
+```powershell
+node node_modules/next/dist/bin/next build      # run again if it stops once on the security notice
+node node_modules/next/dist/bin/next start -p 3210 -H 0.0.0.0   # http://localhost:3210
+node node_modules/typescript/bin/tsc --noEmit; node node_modules/eslint/bin/eslint.js <files>
 ```
 
-- **`.env.local`** (git-ignored, never committed) holds three settings:
-  - `NEXT_PUBLIC_SUPABASE_URL`
-  - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-  - `SUPABASE_SERVICE_ROLE_KEY`: server-only. Never give it a `NEXT_PUBLIC_` prefix.
-- **Build quirk:** `next build` sometimes stops once with a security-upgrade notice. Running it again succeeds.
+`.env.local` for the local copy points `DATABASE_URL` / `DATABASE_ADMIN_URL` at `localhost:5432/plan_a_track`, `UPLOAD_DIR` at `PLANNERTECH/uploads` (a copy of the server's media) and `APP_ORIGIN` at `http://localhost:3210`, with its own `LOCAL_AUTH_SECRET`. Real customer data is in the local copy: keep it on this machine.
+
+## Deploy (always ask the owner first)
+
+1. Commit and push to GitHub.
+2. Back up: `pg_dump -Fc plan_a_track` to `/root/backup-<date>.dump`, plus `uploads/` if files move.
+3. Upload the source (without `node_modules`, `.next`, `uploads`) to a new `releases/<yyyymmdd-name>/`, run `npm ci` and `npm run build` there (the droplet has 1 GB of RAM: stop nothing, but expect a few minutes).
+4. Run any new SQL in `supabase/migrations/` or `scripts/` against `plan_a_track`, after the backup.
+5. Point `current` at the new release, `systemctl restart plan-a-track`, check https://plannertech.in and a PDF download.
+6. Keep the previous release: rolling back is pointing `current` back and restarting.
 
 ## Folder map
 
 ```
-app/(app)/        signed-in screens: enquiries, quotations, orders, menu, kitchen, purchase, cutlery,
-                  staff, payments, reports, import, settings, calendar, ...
+app/(app)/        signed-in screens: quotations, orders, menu, kitchen, purchase, recipes, cutlery,
+                  staff, payments, reports, import, settings, calendar, calculator, public-menu, ...
+app/(auth)/       login, setup wizard, reset password
+app/(policies)/   privacy and terms pages
+app/admin/        platform administration (tenants, plans, payments, support, email setup, changelog)
 app/booking/      full-screen "booking mode" (client, menu, extras, confirm), used at the client's table
+app/estimate/     the Cost Calculator editor
 app/print/        printable documents; /api/pdf turns them into PDFs
-app/api/          signup, pdf, team, admin, starter-supply, razorpay (Razorpay is switched off)
+app/api/local/    the self-hosted backend: auth (login, magic, forgot/reset password), query, storage
+app/api/          signup, pdf, team, admin, reset-data, starter-supply, razorpay (switched off)
 components/sales/ quotation and booking forms, service cards, per-event charges, documents
 components/menu/  dishes, categories (drag and drop, A to Z), packages
+components/documents/ PDF documents: event PDFs, bills, work orders, small quotation, letterhead menu
+lib/local/        database pool and query executor, auth (bcrypt, jose), browser client, email (Resend, SMTP, Gmail)
+lib/supabase/     supabase() and the admin client, now backed by lib/local (same calling style as before)
 lib/store.ts      main store: load, every write, the write queue
-lib/db.ts         row mappers (app object <-> table row) and the database feature checks
+lib/db.ts         row mappers (app object <-> table row), feature checks, mediaUrl
 lib/pricing.ts    all money maths (per plate, packages, event charges, discount, GST)
 lib/imports.ts    Excel/CSV import: all sheets, every list's columns and checks
-supabase/migrations/  0001 to 0029, run by hand in the Supabase SQL editor, in order
+lib/letterhead.ts the letterhead menu's data
+scripts/          DevOps' migration and setup SQL: local-db-bootstrap, grants, smtp and gmail settings, data import/export
+supabase/migrations/  0001 to 0029, the schema history (still the source of truth for tables and policies)
 docs/import-examples/ example .xlsx files and a bilingual (English and Gujarati) import guide PDF for caterers
 ```
 
 ## How the code works
 
-- **Writes:** screens never call Supabase directly for core data. They call a store action, which updates state at once and saves in the background through the `write`/`background` queue in `lib/store.ts`.
+- **Data access:** the browser never talks to PostgreSQL. `supabase()` (`lib/supabase/client.ts`) returns a local client with the same `.from().select()...` and `.rpc()` shape as Supabase's; each call is POSTed to `/api/local/query` with the session token, and `executeQuery` (`lib/local/database.ts`) runs it through the `plan_authenticator` login inside a transaction that switches to the `authenticated` role (`anon` when signed out) and sets the user's id as `request.jwt.claim.sub`, so the old row-level security policies (`auth.uid()`) still apply. Server routes that must see across tenants use `adminPool` (`plan_admin`). When changing who can see what, check both the policies and the API route's own checks.
+- **Sign-in:** `/api/local/auth/login` checks the bcrypt hash and returns `{ access_token, expires_at, user }`; the browser client keeps it in localStorage (`plan-a-track-session`). There are no auth cookies, so any plain `fetch` to a protected route must send `Authorization: Bearer <sessionToken()>` (from `lib/local/browser-client.ts`).
+- **PDFs:** `/api/pdf` checks the token, opens the print page in headless Chrome with that session written to localStorage first, waits for `body[data-ready]`, and saves A4.
+- **Files:** `uploadMedia` saves to `/api/local/storage/upload` under `<tenant id>/...`; `mediaUrl(path)` gives `/api/local/storage/public/media/<path>`. Files are served with a year-long cache, `nosniff` and a locked-down CSP (an SVG can never run script).
+- **Writes:** screens never write core data directly. They call a store action, which updates state at once and saves in the background through the `write`/`background` queue in `lib/store.ts`.
 - **New columns are switched on by a database check.** `lib/db.ts` has a `schema` object of feature flags (`services`, `referrals`, `subcategories`, `contacts`, `charges`, `coordinator`, ...). Each is set when the app first loads, by checking that the column exists. Row mappers send a new column only when its flag is on, so the app keeps working before a migration is run. The store exposes matching flags (`chargesReady`, `contactsReady`, ...) for screens to show "run the 00xx update" hints.
 - **Adding a column:**
-  1. Write the next migration file (`00NN_name.sql`, safe to run again).
+  1. Write the next migration file (`supabase/migrations/00NN_name.sql`, safe to run again).
   2. Add the flag and its check in `loadAll`.
   3. Gate the mapper on the flag.
-  4. Ask the owner to run the SQL. They run it by hand and reply "db done".
+  4. Test it on the local database, then run it on the server after a backup, as part of an approved deploy.
 - **Events:** an order or quotation has `functions` (shown to users as services or events). Each one has:
   - a date, start and end time, session, food type ("Food Service Name"), guests and venue;
   - dishes (`itemIds`), with optional per-dish price overrides (`itemPrices`);
@@ -147,24 +205,34 @@ Seven main phases: sales, supply, staff, kitchen, operations, billing, and repor
 - **Dates:** `isoDate` always writes a four-digit year and `parseDate` keeps years below 100, so a year half typed in (0202 on the way to 2026) cannot freeze the festival code; `realDate` refuses such a year on save.
 
 - **Menu on the letterhead** (no migration: `tenants.doc_settings.letterhead`, `Letterhead` in `lib/types.ts`): Settings → Documents → Letterhead for menus (`components/settings/letterhead-form.tsx`) picks one of two styles. "Designed letterhead" follows the Shyam spec (maroon #2E000F and gold #E3CD7E by default, Cormorant Garamond and Jost in `app/fonts`): a booking cover, then menu pages with the logo header, double rule, faint watermark (the mark alone) and footer band, ending with the thank-you and signature. "Your own design" takes a PDF, PNG or JPG letterhead (Word files are refused with "save as PDF"; a PDF's page 2, if any, is used for the later pages) and the top, bottom and side space in mm. The print kind `letterhead` (`components/documents/letterhead-menu.tsx`, data from `letterheadBooking` in `lib/letterhead.ts`) measures every row once the fonts load and fills A4 pages without splitting a category; one event per section, a category with sub-categories gives a row to each, the next level as italic sub-headings. For an uploaded design the page is transparent and `/api/pdf` lays it over the design with `pdf-lib` (`onLetterhead`; only files in the app's own storage are fetched). Downloads: Order → Documents → Letterhead menu (all events or one, `?event=`), Settings' sample menu and blank letterhead (`?mode=sample|blank` with the account's id). File name `{Brand}_{Party}_{Function}_{DD-MonYYYY}.pdf`. Shyam's logo and mark SVGs were cut from their Zeppelin sample PDF and stored in their `media` folder; their earlier doc_settings is in `brag-output/work/letterhead/shyam-doc-settings-original.json`.
+- **Moved to plannertech.in (DevOps, 18 to 24 Nov 2026):** off Vercel and Supabase onto the DigitalOcean droplet: PostgreSQL 16 with the same schema and row-level security (`scripts/local-db-bootstrap.sql` adds the `auth` and `storage` schemas, `auth.uid()` and the `anon`/`authenticated` roles), the local query API (`lib/local`), sign-in with bcrypt and jose, file storage on disk, and every account and file copied across (`scripts/export-cloud-data.mjs`, `import-local-data.mjs`). Users were given temporary passwords on the move.
+- **Password reset and magic links by email:** "Forgot password" on the login page; reset links last 15 minutes and die after a password change (`app/(auth)/reset-password`, `/api/local/auth/forgot-password`, `reset-password`, `magic`). Mail goes by Resend (`RESEND_API_KEY`), SMTP or the Gmail API, set in `/admin` (`auth.smtp_settings`, `scripts/local-smtp-settings.sql`, `local-gmail-api.sql`; secrets encrypted with `LOCAL_AUTH_SECRET`).
+- **Privacy and Terms pages** (`app/(policies)`: `/privacy`, `/terms`).
+- **Platform admin** (`/admin`, `app/api/admin`): tenants (status, plan, trial, payments, delete, sign in as), plans, support replies, announcements, changelog, and the email setup above.
+- **Fixes for the new setup (30 Nov 2026):** PDF downloads were refused ("Sign in first") because `/api/pdf` still looked for Supabase cookies: the Download button now sends the session token and the route hands that session to its built-in browser; the server also needs a Chrome (`CHROME_PATH`). SVG uploads (Shyam's letterhead logo and mark) were served as JPEG and showed broken: now `image/svg+xml` with a script-proof CSP, and `mediaUrl` tags SVG addresses (`?v=2`) so cached copies are fetched again.
+
 
 ## Rules for working on it
 
-- **Secrets:** never commit `.env.local` or `docs/private/` (live logins).
+- **Secrets:** never commit `.env*` or `docs/private/`. Server logins and the root password are never written into the repo, memory or notes. Production settings stay in `shared/.env.production` on the server.
+- **Deploys:** ask the owner before every deploy, and before any change on the server (packages, nginx, systemd, database). Back up the database first, deploy as a new release, keep the previous one for rollback.
 - **Testing:**
-  - Test in a real browser with throwaway `qa-*@example.com` accounts, and delete them afterwards.
-  - Never change real customers' data. When a customer reports a bug, test on a copy of their account.
+  - Test on the local copy (local PostgreSQL loaded from a live dump), never against the live database.
+  - In a real browser, with throwaway `qa-*@example.com` accounts on the local copy where possible; delete them afterwards.
+  - Never change real customers' data on the live site unless the owner asks for that change.
   - Do not delete the demo accounts.
-  - Test scripts (Puppeteer) live in `brag-output/work/`, which is git-ignored.
-- **Git:** commit or push only when the owner asks. Commit messages end with a `Co-Authored-By` line.
-- **Migrations:** the owner runs them by hand. Never assume a new column exists; gate it on its `schema` flag.
+- **Git:** commit or push only when the owner asks, to https://github.com/MirageTHE69/plan-a-track-2.0. Commit messages end with a `Co-Authored-By` line. `uploads/` is customer media and stays out of git.
+- **Migrations:** test them on the local database first; run them on the server only in an approved deploy, after a backup. Never assume a new column exists; gate it on its `schema` flag.
 - **Code style:** match the code around it. Plain-English UI text, short comments that say why, and `cn()` for class names.
 - **Imports:** an upload must never drop rows silently. Every row either saves or appears with its reason.
-- **After any change,** run `npx tsc --noEmit` and lint the changed files. Then rebuild, and test the screen in the browser.
+- **After any change,** run `tsc --noEmit` and lint the changed files with Node 22, rebuild, and test the screen in the browser.
 
 ## Known follow-ups
 
+- Install a headless Chrome on the server and set `CHROME_PATH` (part of the first deploy from this repo); until then live PDFs cannot be made.
+- `shared/migrated-user-passwords.json` on the server lists every migrated user's temporary password in plain text: delete it once users have reset their passwords.
+- Use an SSH key for the server instead of the root password, and change the password that was shared in chat.
 - Event charges can be edited only on the quotation (revise it), not on a confirmed order yet.
 - The staff-only margin figure does not count staff wages behind the staff charges.
 - Razorpay payments are switched off.
-- The Next.js security upgrade (`next upgrade --agent=security`) is waiting for the owner's go-ahead.
+- `next.config.ts` still lists Supabase image hosts; harmless, remove when convenient.

@@ -5,6 +5,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { docLanguages } from "@/lib/doc-i18n";
+import { sessionToken } from "@/lib/local/browser-client";
 import type { EventFunction, Locale } from "@/lib/types";
 import { cn, fmtDate } from "@/lib/utils";
 
@@ -27,7 +28,7 @@ export function DownloadPdf({ kind, id, lang, variant = "secondary", day, vendor
   const download = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/pdf?kind=${kind}&id=${id}&lang=${lang}${day ? `&day=${day}` : ""}${vendor ? `&vendor=${vendor}` : ""}${event ? `&event=${event}` : ""}${mode ? `&mode=${mode}` : ""}`);
+      const res = await fetch(`/api/pdf?kind=${kind}&id=${id}&lang=${lang}${day ? `&day=${day}` : ""}${vendor ? `&vendor=${vendor}` : ""}${event ? `&event=${event}` : ""}${mode ? `&mode=${mode}` : ""}`, { headers: { Authorization: `Bearer ${sessionToken() ?? ""}` } });
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "The PDF could not be made.");
       const name = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `${kind}.pdf`;
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: name });

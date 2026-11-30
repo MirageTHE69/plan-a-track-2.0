@@ -1,11 +1,13 @@
 import chromium from "@sparticuz/chromium";
 import { existsSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
+import { decodeJwt } from "jose";
 import puppeteer from "puppeteer-core";
+import { userFromToken } from "@/lib/local/auth";
 
 /*
  * Real PDF files of the documents. A built-in browser opens the document's print page as the person
- * asking (their login cookies are passed along) and saves it as A4. A browser is used rather than a PDF
+ * asking (their session token is handed to it) and saves it as A4. A browser is used rather than a PDF
  * library because Gujarati and Hindi need proper text shaping, which only a browser gets right.
  */
 
@@ -39,11 +41,13 @@ export async function GET(request: Request) {
   const event = url.searchParams.get("event") ?? "";
   const mode = url.searchParams.get("mode") ?? "";
   if ((event || mode) && (kind !== "letterhead" || (event && !/^[0-9a-f-]{36}$/i.test(event)) || (mode && !["sample", "blank"].includes(mode)))) return Response.json({ error: "Unknown document." }, { status: 400 });
-  const cookies = (request.headers.get("cookie") ?? "").split(/;\s*/).filter(Boolean).map((c) => {
-    const i = c.indexOf("=");
-    return { name: c.slice(0, i), value: c.slice(i + 1), domain: host.split(":")[0], path: "/" };
-  });
-  if (!cookies.some((c) => c.name.startsWith("sb-"))) return Response.json({ error: "Sign in first." }, { status: 401 });
+  // The person's session token: checked here, then given to the built-in browser so the print page loads their data
+  // exactly as their own browser would (the session lives in localStorage, not in a cookie).
+  const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const user = token ? await userFromToken(token) : null;
+  if (!user) return Response.json({ error: "Sign in first." }, { status: 401 });
+  const expires = (decodeJwt(token).exp as number | undefined) ?? Math.floor(Date.now() / 1000) + 600;
+  const session = JSON.stringify({ access_token: token, expires_at: expires, user });
 
   // On Vercel the packaged Chromium is used; on a computer, the installed Chrome.
   const serverless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
@@ -58,8 +62,8 @@ export async function GET(request: Request) {
     return Response.json({ error: `The PDF maker could not start: ${e instanceof Error ? e.message : "unknown error"}` }, { status: 500 });
   }
   try {
-    await browser.setCookie(...cookies);
     const page = await browser.newPage();
+    await page.evaluateOnNewDocument((s) => localStorage.setItem("plan-a-track-session", s), session);
     const query = new URLSearchParams({ ...(lang ? { lang } : {}), ...(day ? { day } : {}), ...(vendor ? { vendor } : {}), ...(event ? { event } : {}), ...(mode ? { mode } : {}) }).toString();
     await page.goto(`${origin}/print/${kind}/${id}${query ? `?${query}` : ""}`, { waitUntil: "networkidle0", timeout: 45000 });
     await page.waitForFunction(() => !!document.body.dataset.ready, { timeout: 30000 });
