@@ -7,6 +7,7 @@ import { Dialog } from "radix-ui";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
+import { ToggleRow } from "@/components/ui/primitives";
 import { mediaUrl } from "@/lib/db";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { toast } from "sonner";
@@ -181,6 +182,24 @@ export function NoPhotosYet() {
   );
 }
 
+/** Whether the photos show while making a booking (Step 3, at the bottom). Off until the owner turns it on. */
+function BookingPhotosSwitch() {
+  const docs = useStore((s) => s.tenant.docs);
+  const update = useStore((s) => s.updateTenant);
+  const isOwner = useCurrentUser().role === "owner";
+  if (!docs) return null;
+  return (
+    <div className="rounded-xl border p-3">
+      <ToggleRow
+        checked={!!docs.bookingPhotos}
+        onCheckedChange={(bookingPhotos) => { if (!isOwner) return; update({ docs: { ...docs, bookingPhotos } }); toast.success(bookingPhotos ? "Photos show in bookings" : "Photos are hidden in bookings", { description: bookingPhotos ? "At the bottom of Step 3, with Show photos to client." : "Turn this on again to show them." }); }}
+        label="Show photos in bookings"
+        help="Adds a Photos section at the very bottom of Step 3 (Extras) and photos beside staff and cutlery lines. Off: no photos while making a booking."
+      />
+    </div>
+  );
+}
+
 /** Settings: the caterer's sample photos by type, with add and delete. */
 export function SamplePhotosForm() {
   const ready = useStore((s) => s.samplePhotosReady);
@@ -220,6 +239,7 @@ export function SamplePhotosForm() {
         <h2 className="font-heading text-lg font-semibold">Sample photos</h2>
         <p className="text-sm text-text-muted">Photos to show the client while choosing extras: staff uniforms (the dress, not the people), cutlery and decoration. A uniform photo named like a staff role, or a cutlery photo named like a cutlery item, shows beside that line. Import many at once from Import, Sample photos.</p>
       </div>
+      <BookingPhotosSwitch />
       <StarterPhotosButton />
       {photoKinds.map((k) => {
         const list = photos.filter((p) => p.kind === k.id);

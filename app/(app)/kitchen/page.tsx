@@ -25,7 +25,7 @@ const tone: Record<DishStatus, string> = {
   packed: "bg-primary-soft text-primary",
 };
 
-interface Use extends Pick<EventFunction, "time" | "endTime" | "session" | "foodTypeId"> { key: string; fnName: string; client: string; pax: number; venue: string; portions: number }
+interface Use extends Pick<EventFunction, "time" | "endTime" | "session" | "foodTypeId"> { key: string; fnName: string; client: string; pax: number; venue: string; portions: number; swami: number }
 interface Dish { item: MenuItem; category: string; uses: Use[]; total: number; readyBy: number; status: DishStatus; done: number }
 
 /** Everything to cook on one date, one card per dish, with the same dish across events cooked together. */
@@ -44,7 +44,7 @@ function useProduction(date: string) {
           if (!item || item.outsourced) continue;
           const category = categories.find((c) => c.id === item.categoryId)?.name ?? "";
           const dish = map.get(id) ?? { item, category, uses: [], total: 0, readyBy: Infinity, status: "pending" as DishStatus, done: 0 };
-          dish.uses.push({ key: kitchenKey(fn.id, id), fnName: fn.name, client: clients.find((c) => c.id === o.clientId)?.name ?? "", pax: dishGuests(fn, id), time: fn.time, endTime: fn.endTime, session: fn.session, foodTypeId: fn.foodTypeId, venue: fn.venue, portions: portions(item, dishGuests(fn, id)) });
+          dish.uses.push({ key: kitchenKey(fn.id, id), fnName: fn.name, client: clients.find((c) => c.id === o.clientId)?.name ?? "", pax: dishGuests(fn, id), time: fn.time, endTime: fn.endTime, session: fn.session, foodTypeId: fn.foodTypeId, venue: fn.venue, portions: portions(item, dishGuests(fn, id)), swami: fn.swaminarayanPct ? Math.round((dishGuests(fn, id) * fn.swaminarayanPct) / 100) : 0 });
           dish.total += portions(item, dishGuests(fn, id));
           dish.readyBy = Math.min(dish.readyBy, readyBy(fn.time, category));
           map.set(id, dish);
@@ -88,7 +88,7 @@ function DishCard({ dish, now, isToday, recipeTop }: { dish: Dish; now: number; 
       <ul className="tnum mt-3 divide-y border-y text-sm">
         {dish.uses.map((u) => (
           <li key={u.key} className="flex items-center justify-between gap-3 py-2">
-            <span className="min-w-0"><span className="block truncate font-medium">{u.client} · {u.fnName}</span><span className="block truncate text-text-muted">{serviceLine(u, foodTypes)} · {u.venue}</span></span>
+            <span className="min-w-0"><span className="block truncate font-medium">{u.client} · {u.fnName}</span><span className="block truncate text-text-muted">{serviceLine(u, foodTypes)} · {u.venue}</span>{u.swami > 0 && <span className="block text-xs font-medium text-success">{u.swami} Swaminarayan (no onion, no garlic)</span>}</span>
             <span className="flex shrink-0 items-center gap-2">
               <span className="font-semibold">{num(u.portions)}</span>
               {dish.uses.length > 1 && <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", tone[rows[u.key]?.status ?? "pending"])}>{dishLabel[rows[u.key]?.status ?? "pending"]}</span>}

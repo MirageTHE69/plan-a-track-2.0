@@ -161,6 +161,8 @@ export interface Asset {
   ruleValue: number;
   /** For per_dish rules: count only dishes of this menu category */
   ruleCategoryId?: string;
+  /** Storage path of the item's photo, for a thumbnail; absent until 0030 has been run */
+  photoPath?: string;
 }
 
 export interface ChallanLine {

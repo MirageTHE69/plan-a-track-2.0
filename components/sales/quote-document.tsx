@@ -8,7 +8,7 @@ import { chargeAmount, priceFunction, priceQuote } from "@/lib/pricing";
 import { byDay } from "./event-charges";
 import { dishName, docT } from "@/lib/doc-i18n";
 import { additionLine } from "@/lib/packages";
-import { useFoodTypes } from "@/lib/services";
+import { swaminarayanText, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
 import { isWithin, roots } from "@/lib/categories";
 import type { Discount, EventFunction, ExtraCharge, Locale, MenuItem } from "@/lib/types";
@@ -81,6 +81,7 @@ export function QuoteDocument({ data, variant = "quotation" }: { data: DocumentD
                     {f.date && <span className="inline-flex items-center gap-1"><CalendarDays className="size-3.5" strokeWidth={1.75} />{fmtDate(f.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>}
                     <span className="inline-flex items-center gap-1"><Clock className="size-3.5" strokeWidth={1.75} />{f.session ? `${t(f.session)} · ` : ""}{fmtTime(f.time)}{f.endTime ? ` ${t("to")} ${fmtTime(f.endTime)}` : ""}</span>
                     <span className="inline-flex items-center gap-1"><Users className="size-3.5" strokeWidth={1.75} />{num(f.pax)} {t("guests")}</span>
+                    {f.swaminarayanPct ? <span className="inline-flex items-center gap-1 font-medium text-text">{t("swaminarayan")}: {swaminarayanText(f, t("guests"))}</span> : null}
                     {f.venue && <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" strokeWidth={1.75} />{f.venue}</span>}
                   </p>
                   {pkg?.additions?.some((a) => a.name.trim()) && <p className="mt-1 text-xs font-medium">+ {pkg.additions.filter((a) => a.name.trim()).map(additionLine).join(" · ")}</p>}

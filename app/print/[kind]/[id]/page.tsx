@@ -50,6 +50,8 @@ function Doc() {
   // The menu on the letterhead: one event of a booking, or (with the account's id) the sample menu or the blank letterhead.
   const eventId = params.get("event") ?? undefined;
   const lhMode = (["sample", "blank"] as const).find((m) => m === params.get("mode"));
+  // The letterhead design picked for this download ("designed" or an uploaded design's id); none means the default.
+  const lhDesign = params.get("design") ?? undefined;
   const order = orders.find((o) => o.id === id || o.id === invoice?.orderId || o.id === credit?.orderId || o.id === work?.orderId || (kind === "service" && o.functions.some((f) => f.id === id)));
   const vendorItems = useSupply((s) => s.vendorItems);
   const service = kind === "service" && order ? serviceWorkOrders(order, vendorItems).find((w) => w.fn.id === id && w.vendorId === vendorId) : undefined;
@@ -68,7 +70,7 @@ function Doc() {
     else if (kind === "small" && (quote || order)) {
       const src = (quote ?? order)!;
       body = <SmallQuote data={{ ...src, clientName: clients.find((c) => c.id === src.clientId)?.name ?? "" }} />;
-    } else if (kind === "letterhead" && (lhMode ? id === tenantId : order && (!eventId || order.functions.some((f) => f.id === eventId)))) body = <LetterheadDoc order={lhMode ? undefined : order} eventId={eventId} mode={lhMode} />;
+    } else if (kind === "letterhead" && (lhMode ? id === tenantId : order && (!eventId || order.functions.some((f) => f.id === eventId)))) body = <LetterheadDoc order={lhMode ? undefined : order} eventId={eventId} mode={lhMode} design={lhDesign} />;
     else if (kind === "costing" && order) body = <CostingDoc order={order} />;
     else if (kind === "workorder" && work && order) body = <WorkOrderDoc o={work} order={order} />;
     else if (kind === "service" && service && order) body = <ServiceWorkOrderDoc order={order} functionId={id} vendorId={vendorId} />;

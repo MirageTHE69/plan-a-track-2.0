@@ -33,6 +33,7 @@ import { priceFunction, priceQuote } from "@/lib/pricing";
 import { useBilling } from "@/lib/billing";
 import { ChangeMenu } from "@/components/sales/change-menu";
 import { serviceWorkOrders } from "@/lib/vendor-services";
+import { swaminarayanText } from "@/lib/services";
 import { useSupply } from "@/lib/supply-store";
 import { referrerOf, useCurrentUser, useStore } from "@/lib/store";
 import type { EventFunction, Order, Payment, Locale } from "@/lib/types";
@@ -214,6 +215,7 @@ function OrderView({ order }: { order: Order }) {
                     </p>
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <span className="tnum inline-flex items-center gap-1.5 text-sm font-medium"><Users className="size-4 text-text-muted" strokeWidth={1.75} />{num(f.pax)} guests</span>
+                      {f.swaminarayanPct ? <span className="tnum inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">Swaminarayan {swaminarayanText(f)}</span> : null}
                       {!locked && <Button onClick={() => setPaxFn(f)}>Change guests</Button>}
                     </div>
                   </div>

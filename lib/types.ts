@@ -51,7 +51,12 @@ export interface Tenant {
 export interface SamplePhoto { id: string; kind: "staff" | "cutlery" | "decor"; name: string; photoUrl: string; note: string }
 
 /** A staff role and what one person in it is charged to the client for one event. */
-export interface StaffRate { name: string; rate: number }
+export interface StaffRate {
+  name: string;
+  rate: number;
+  /** Not offered in Step 3 of a booking (a kitchen role, say); still kept for its rate */
+  hidden?: boolean;
+}
 
 /** A charge on one event: service staff by role, cutlery by the piece, or anything else. */
 export interface EventCharge {
@@ -108,6 +113,8 @@ export interface DocSettings {
   signaturePath?: string;
   /** The menu on the caterer's letterhead, from Order → Documents */
   letterhead?: Letterhead;
+  /** Show sample photos (staff uniforms, cutlery, decoration) in Step 3 of a booking; off unless the caterer turns it on */
+  bookingPhotos?: boolean;
 }
 
 /**
@@ -137,6 +144,27 @@ export interface Letterhead {
   top: number;
   bottom: number;
   side: number;
+  /** Upload: the design is blank paper, so the logo, tagline, phones, email and address are printed on it */
+  details?: boolean;
+  /** Every uploaded design kept, to pick one per booking; the fields above hold the one in use when printing */
+  designs?: LetterheadDesign[];
+  /** The design used unless another is picked for a booking */
+  designId?: string;
+}
+
+/** One uploaded letterhead design (a PDF or picture), with the blank space it leaves for the menu. */
+export interface LetterheadDesign {
+  id: string;
+  /** "Wedding letterhead", shown in the picker */
+  name: string;
+  filePath: string;
+  fileType: "pdf" | "image";
+  fileName: string;
+  top: number;
+  bottom: number;
+  side: number;
+  /** Blank paper: print the company details on it */
+  details?: boolean;
 }
 
 export interface Coordinator { name: string; phone: string; email: string }
@@ -301,6 +329,8 @@ export interface EventFunction {
   packagePrice?: number;
   /** One price per plate for a whole top-level category on this event, keyed by category id; replaces its dishes' prices */
   categoryPrices?: Record<string, number>;
+  /** Share of the guests, in %, served Swaminarayan food (no onion, no garlic); absent until 0030 has been run */
+  swaminarayanPct?: number;
 }
 
 export interface ExtraCharge {

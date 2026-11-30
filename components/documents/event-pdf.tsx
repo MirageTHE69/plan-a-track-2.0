@@ -10,7 +10,7 @@ import { isWithin, roots } from "@/lib/categories";
 import { dishName, docT } from "@/lib/doc-i18n";
 import { additionLine } from "@/lib/packages";
 import { chargeAmount, priceFunction, priceQuote } from "@/lib/pricing";
-import { useFoodTypes } from "@/lib/services";
+import { swaminarayanText, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
 import type { Coordinator, EventFunction, MenuItem } from "@/lib/types";
 import { cn, fmtDate, fmtTime, money, num, rate } from "@/lib/utils";
@@ -162,6 +162,7 @@ function EventBlock({ f, showPrices, lang }: { f: EventFunction; showPrices: boo
           <p className="tnum mt-0.5 flex flex-wrap gap-x-4 text-[11px] text-[#6b6158]">
             <span className="inline-flex items-center gap-1"><Clock className="size-3" strokeWidth={2} />{f.session ? `${t(f.session)} · ` : ""}{fmtTime(f.time)}{f.endTime ? ` ${t("to")} ${fmtTime(f.endTime)}` : ""}</span>
             <span className="inline-flex items-center gap-1"><Users className="size-3" strokeWidth={2} />{num(f.pax)} {t("guests")}</span>
+            {f.swaminarayanPct ? <span className="font-medium text-[#2b2520]">{t("swaminarayan")}: {swaminarayanText(f, t("guests"))}</span> : null}
             {f.venue && <span className="inline-flex items-center gap-1"><MapPin className="size-3" strokeWidth={2} />{f.venue}</span>}
           </p>
           {pkg?.additions?.some((a) => a.name.trim()) && <p className="mt-0.5 text-[11px] font-medium">+ {pkg.additions.filter((a) => a.name.trim()).map(additionLine).join(" · ")}</p>}

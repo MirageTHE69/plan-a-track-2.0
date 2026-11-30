@@ -17,7 +17,7 @@ import { ContactFields, withCurrent } from "./enquiry-sheet";
 import { nextService, ServiceCard } from "./service-fields";
 import { FoodPrices } from "./food-prices";
 import { ReferralCard } from "./summary-extras";
-import { byDay, EventCharges } from "./event-charges";
+import { BookingPhotos, byDay, EventCharges } from "./event-charges";
 
 type SetDraft = (patch: Partial<QuoteDraft> | ((d: QuoteDraft) => Partial<QuoteDraft>)) => void;
 
@@ -181,6 +181,9 @@ export function SummaryForm({ draft, setDraft, hideMargin }: { draft: QuoteDraft
         </Card>
 
         <ReferralCard draft={draft} setDraft={setDraft} totals={totals} />
+
+        {/* Photos come last, and only when the caterer has turned them on. */}
+        {chargesReady && <BookingPhotos draft={draft} setDraft={setDraft} />}
       </div>
 
       <Card className="p-4 md:p-5 lg:sticky lg:top-20">

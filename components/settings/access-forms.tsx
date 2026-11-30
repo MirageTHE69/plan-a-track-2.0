@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Skeleton, ToggleRow } from "@/components/ui/primitives";
 import type { TenantAccess } from "@/lib/access";
-import { navItems } from "@/lib/nav";
+import { navItems, roleHas } from "@/lib/nav";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import type { Role } from "@/lib/types";
@@ -32,9 +32,10 @@ export function AccessForm() {
   const save = (next: TenantAccess) => update({ access: next });
   const setRole = (role: Role, patch: Partial<{ modules: string[]; hidePrices: boolean }> | null) => {
     const roles = { ...access.roles };
-    const base = navItems.filter((n) => n.key !== "home" && n.key !== "settings" && (n.roles === "all" || n.roles.includes(role))).map((n) => n.key);
+    // What the role can open now, written out in full, so a saved list never leans on a module it follows.
+    const base = navItems.filter((n) => n.key !== "home" && n.key !== "settings" && roleHas(role, n, roles[role]?.modules)).map((n) => n.key);
     if (patch === null) delete roles[role];
-    else roles[role] = { modules: base, hidePrices: false, ...roles[role], ...patch };
+    else roles[role] = { hidePrices: false, ...roles[role], modules: base, ...patch };
     save({ ...access, roles });
   };
   return (
@@ -47,7 +48,7 @@ export function AccessForm() {
         {staffRoles.map((role) => {
           const base = navItems.filter((n) => n.key !== "home" && n.key !== "settings" && (n.roles === "all" || n.roles.includes(role)));
           const custom = access.roles[role];
-          const allowed = new Set(custom?.modules ?? base.map((n) => n.key));
+          const allowed = new Set(base.filter((n) => roleHas(role, n, custom?.modules)).map((n) => n.key));
           return (
             <div key={role} className="rounded-xl border p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -58,7 +59,7 @@ export function AccessForm() {
                 {base.map((n) => {
                   const on = allowed.has(n.key);
                   return (
-                    <button key={n.key} type="button" aria-pressed={on} onClick={() => setRole(role, { modules: on ? [...allowed].filter((k) => k !== n.key) : [...allowed, n.key] })} className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors", on ? "border-primary bg-primary-soft text-primary" : "bg-surface text-text-muted line-through")}>
+                    <button key={n.key} type="button" aria-pressed={on} onClick={() => setRole(role, { modules: on ? [...allowed].filter((k) => k !== n.key) : [...allowed, n.key] })} title={n.optIn?.includes(role) ? "Off unless you tick it for this role" : undefined} className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors", on ? "border-primary bg-primary-soft text-primary" : "bg-surface text-text-muted line-through")}>
                       <n.icon className="size-4" strokeWidth={1.75} />{tn(n.key)}
                     </button>
                   );

@@ -42,6 +42,7 @@ export function StaffRatesForm() {
       <div>
         <h2 className="font-heading text-lg font-semibold">Service staff rates</h2>
         <p className="text-sm text-text-muted">What you charge the client for one person for one event. They fill in when you add staff to an event in a quotation or booking, and can be changed there for that booking.</p>
+        <p className="mt-1 text-sm text-text-muted">Only the roles ticked <span className="font-medium text-text">Show in bookings</span> are offered in Step 3 (Extras), so the list there stays short. Untick kitchen roles the client never sees.</p>
       </div>
       {rates.length === 0 && (
         <div className="rounded-xl border border-dashed p-4 text-sm text-text-muted">
@@ -55,6 +56,10 @@ export function StaffRatesForm() {
             <Input aria-label={`Name of ${r.name}`} value={r.name} disabled={!isOwner} onChange={(e) => save(rates.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className="min-w-40 flex-1" />
             <MoneyInput label={`Rate for ${r.name}`} value={r.rate} onChange={(rate) => isOwner && save(rates.map((x, j) => (j === i ? { ...x, rate } : x)))} className="w-32" />
             <span className="w-36 text-xs text-text-muted">per event{wage(r.name) ? ` · you pay ${rate(wage(r.name))}` : ""}</span>
+            <label className="flex w-40 cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={!r.hidden} disabled={!isOwner} onChange={(e) => save(rates.map((x, j) => (j === i ? { ...x, hidden: e.target.checked ? undefined : true } : x)))} aria-label={`Show ${r.name} in bookings`} />
+              Show in bookings
+            </label>
             {isOwner && <Button variant="ghost" size="icon" aria-label={`Delete ${r.name}`} onClick={() => save(rates.filter((_, j) => j !== i))}><Trash2 strokeWidth={1.75} /></Button>}
           </li>
         ))}

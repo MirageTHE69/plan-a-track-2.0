@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CalendarCheck, Calculator, Save, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck, Calculator, Lock, Save, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -17,7 +17,9 @@ import { Card, Skeleton } from "@/components/ui/primitives";
 import { blankDraft, namedServices } from "@/lib/draft";
 import { asOrder, useEstimates } from "@/lib/estimates";
 import { priceFunction } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+import { navFor } from "@/lib/nav";
+import { usePlan } from "@/lib/platform";
+import { useCurrentUser, useStore } from "@/lib/store";
 import { SupplyGate } from "@/components/supply/common";
 import type { QuoteDraft } from "@/lib/types";
 import { money, num, uid } from "@/lib/utils";
@@ -192,7 +194,23 @@ export default function EstimatePage() {
   React.useEffect(() => {
     if (hydrated && !signedIn) router.replace("/login");
   }, [hydrated, signedIn, router]);
+  const user = useCurrentUser();
+  const access = useStore((s) => s.tenant.access);
+  const planModules = usePlan().plan?.modules;
   const loading = <div className="p-6"><Skeleton className="h-14 rounded-xl" /><Skeleton className="mt-6 h-96 rounded-xl" /></div>;
   if (!hydrated || !signedIn) return loading;
+  // This page sits outside the app's frame, so it checks the role's access itself (a typed or old link included).
+  if (!navFor(user.role, access, planModules).some((n) => n.key === "calculator")) {
+    return (
+      <div className="grid min-h-dvh place-items-center p-6 text-center">
+        <div className="max-w-sm">
+          <Lock className="mx-auto size-10 text-text-muted" strokeWidth={1.5} />
+          <h1 className="mt-3 font-heading text-xl font-semibold">You do not have access to the Cost Calculator</h1>
+          <p className="mt-1 text-sm text-text-muted">Your role cannot open it. Ask the owner if you need it.</p>
+          <Button variant="primary" className="mt-4" asChild><Link href="/">Go to home</Link></Button>
+        </div>
+      </div>
+    );
+  }
   return <React.Suspense fallback={loading}><Loader /></React.Suspense>;
 }

@@ -1,13 +1,15 @@
 "use client";
 
-import { DatabaseZap, PackagePlus } from "lucide-react";
+import { DatabaseZap, PackagePlus, Wine } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/blocks";
 import { Button } from "@/components/ui/button";
+import { mediaUrl } from "@/lib/db";
 import { useStore } from "@/lib/store";
 import { stockBy } from "@/lib/supply";
 import { useSupply } from "@/lib/supply-store";
+import type { Asset } from "@/lib/supply-types";
 import { cn } from "@/lib/utils";
 
 /** Decimal number field for quantities and rates. Empty shows as blank, not 0. */
@@ -81,4 +83,10 @@ export function SupplyGate({ children }: { children: React.ReactNode }) {
       />
     );
   return <>{children}</>;
+}
+
+/** A small square photo of a cutlery item, or its icon when it has none. */
+export function AssetThumb({ asset, className }: { asset: Pick<Asset, "photoPath" | "name">; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- item photos from the account's own storage, shown small
+  return asset.photoPath ? <img src={mediaUrl(asset.photoPath)} alt="" className={cn("size-10 shrink-0 rounded-lg border bg-white object-cover", className)} loading="lazy" /> : <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg border bg-surface-muted text-text-muted", className)}><Wine className="size-4" strokeWidth={1.75} /></span>;
 }

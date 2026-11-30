@@ -212,6 +212,15 @@ Seven main phases: sales, supply, staff, kitchen, operations, billing, and repor
 - **Privacy and Terms pages** (`app/(policies)`: `/privacy`, `/terms`).
 - **Platform admin** (`/admin`, `app/api/admin`): tenants (status, plan, trial, payments, delete, sign in as), plans, support replies, announcements, changelog, and the email setup above.
 - **Fixes for the new setup (30 Nov 2026):** PDF downloads were refused ("Sign in first") because `/api/pdf` still looked for Supabase cookies: the Download button now sends the session token and the route hands that session to its built-in browser; the server also needs a Chrome (`CHROME_PATH`). SVG uploads (Shyam's letterhead logo and mark) were served as JPEG and showed broken: now `image/svg+xml` with a script-proof CSP, and `mediaUrl` tags SVG addresses (`?v=2`) so cached copies are fetched again.
+- **Client changes of 30 Nov 2026 (0030):**
+  - Letterhead menu: page 1 is only the client and catering services (designed cover, or a `details` page on an uploaded design); the menus start on page 2. Contact person adds `Coordinator: name · phone` (`coordinatorOf`).
+  - Several uploaded designs (`Letterhead.designs`, `designId` default; an older single upload is read as a list of one by `designsOf`). `letterheadFor(lh, choice)` flattens the chosen one for printing; Order → Documents has a "Print on" picker and `/api/pdf` takes `design=` (`designed` or a design id). A design with `details` is blank paper: logo, name, tagline, phones and email print at the top of its space and the address at the foot (`PrintedHeader`/`PrintedFooter`).
+  - Swaminarayan food: `EventFunction.swaminarayanPct` (`event_functions.swaminarayan_pct`), typed in Step 2 (`SwaminarayanField`), shown in Step 3, the order, quotation/confirmation/menu PDFs, the letterhead menu, Order → Menu and the kitchen (`swaminarayanText` in `lib/services.ts`).
+  - Cost Calculator: `optIn` roles in `lib/nav.ts` (`roleHas`): sales and operations get it only when the owner ticks it; it no longer follows the Orders tick for them. `/estimate` checks access itself.
+  - Step 3: the staff drop-down lists only `StaffRate`s not `hidden` (Settings → Service staff rates → Show in bookings); built-in roles only until rates exist; a Decoration button. Photos are one section at the bottom of Step 3 (`BookingPhotos`) and only when `docs.bookingPhotos` is on (Settings → Sample photos; off by default).
+  - Recipes: `RateCell` sets or changes a raw material's rate in place (saves the ingredient, which re-costs dishes).
+  - Cutlery: `Asset.photoPath` (`assets.photo_path`) with upload in the item sheet; `AssetThumb` in the list, challans and Step 3.
+  - The local query layer caches table columns per server process: run a migration **before** (re)starting the app, or new columns are refused with 400.
 
 
 ## Rules for working on it

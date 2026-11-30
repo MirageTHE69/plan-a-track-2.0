@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, BookOpen, ChevronRight, DatabaseZap, PackagePlus, Search, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, BookOpen, Check, ChevronRight, DatabaseZap, PackagePlus, Pencil, Search, Trash2, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -13,6 +13,7 @@ import { Card, Chip } from "@/components/ui/primitives";
 import { Modal } from "@/components/ui/sheet";
 import { useAccess } from "@/lib/access";
 import { fromDish, keptIn, nameKey, qtyText, summarise, type BookLine, type BookRecipe } from "@/lib/recipe-book";
+import type { Ingredient } from "@/lib/supply-types";
 import { guessSection, normUnit } from "@/lib/recipe-import";
 import { useStore } from "@/lib/store";
 import { useSupply } from "@/lib/supply-store";
@@ -129,6 +130,7 @@ function RecipeRow({ recipe, sum, open, onToggle, onInclude }: { recipe: Row; su
           <span className="block truncate font-medium" data-no-title-case>{recipe.name}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
             {dish ? <Badge tone="success">On the menu{nameKey(dish.name) !== nameKey(recipe.name) ? `: ${dish.name}` : ""}</Badge> : <Badge tone="neutral">Not on the menu</Badge>}
+            {showCost && sum.unpriced > 0 && <Badge tone="warning">{sum.unpriced} with no rate</Badge>}
             {toFix > 0 && <Badge tone="warning">{sum.missing > 0 ? `${sum.missing} not included` : ""}{sum.missing > 0 && sum.unit > 0 ? " · " : ""}{sum.unit > 0 ? `${sum.unit} unit to check` : ""}</Badge>}
             <span>{recipe.lines.length} raw {recipe.lines.length === 1 ? "material" : "materials"} · for {recipe.recipeBase} guests</span>
           </span>
@@ -181,7 +183,7 @@ function RecipeDetail({ recipe, sum, showCost, onInclude }: { recipe: Row; sum: 
                 {showCost && (
                   s.state === "ok" ? (
                     <>
-                      <td className="py-2 pr-3">{s.ingredient.lastRate > 0 ? `${rate(s.ingredient.lastRate)} / ${s.ingredient.unit}` : <span className="text-warning">No rate yet</span>}</td>
+                      <td className="py-2 pr-3"><RateCell ingredient={s.ingredient} canEdit={canInclude} /></td>
                       <td className="py-2 pr-3 text-right">{s.ingredient.lastRate > 0 ? rate(Math.round(s.amount * 100) / 100) : "-"}</td>
                     </>
                   ) : (
@@ -231,6 +233,52 @@ function RecipeDetail({ recipe, sum, showCost, onInclude }: { recipe: Row; sum: 
       <Modal open={deleting} onOpenChange={setDeleting} title={`Delete the recipe "${recipe.name}"?`} description={dish ? `${dish.name} keeps the recipe it has now; only this copy on the Recipes page goes.` : "It is removed from the Recipes page."}
         footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Cancel</Button><Button variant="danger" onClick={() => { deleteBook(recipe.id); setDeleting(false); toast.success("Recipe deleted"); }}>Delete</Button></>}>{null}</Modal>
     </div>
+  );
+}
+
+/**
+ * A raw material's purchase rate, set or changed right here: the raw material is updated everywhere, and every dish
+ * whose recipe uses it is costed again. "No rate yet" turns into an Add rate button for those who can set it.
+ */
+function RateCell({ ingredient, canEdit }: { ingredient: Ingredient; canEdit: boolean }) {
+  const saveIngredient = useSupply((s) => s.saveIngredient);
+  const book = useSupply((s) => s.book);
+  const [editing, setEditing] = React.useState(false);
+  const [value, setValue] = React.useState(ingredient.lastRate);
+  const has = ingredient.lastRate > 0;
+  const open = () => { setValue(ingredient.lastRate); setEditing(true); };
+  const save = () => {
+    if (!(value > 0)) return toast.error("Enter a rate above 0");
+    if (value !== ingredient.lastRate) {
+      saveIngredient({ ...ingredient, lastRate: value });
+      const uses = book.filter((r) => r.lines.some((l) => l.ingredientId === ingredient.id || nameKey(l.name) === nameKey(ingredient.name))).length;
+      toast.success(`${ingredient.name}: ${rate(value)} per ${ingredient.unit}`, { description: `Saved in your raw materials${uses > 1 ? ` and used in ${uses} recipes` : ""}. Dish costs follow the new rate.` });
+    }
+    setEditing(false);
+  };
+  if (editing) {
+    return (
+      <span className="flex items-center gap-1" onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }}>
+        <MoneyInput autoFocus label={`Rate of ${ingredient.name} per ${ingredient.unit}`} value={value} onChange={setValue} className="w-28" />
+        <span className="text-xs text-text-muted">/ {ingredient.unit}</span>
+        <Button size="icon" variant="primary" aria-label={`Save the rate of ${ingredient.name}`} onClick={save}><Check strokeWidth={2} /></Button>
+        <Button size="icon" variant="ghost" aria-label="Cancel" onClick={() => setEditing(false)}><X strokeWidth={1.75} /></Button>
+      </span>
+    );
+  }
+  if (!has) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <span className="text-warning">No rate yet</span>
+        {canEdit && <Button className="!h-8" variant="primary" onClick={open}><Pencil strokeWidth={1.75} />Add rate</Button>}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      {rate(ingredient.lastRate)} / {ingredient.unit}
+      {canEdit && <Button size="icon" variant="ghost" className="!size-7" aria-label={`Change the rate of ${ingredient.name}`} title="Change the rate" onClick={open}><Pencil className="!size-3.5" strokeWidth={1.75} /></Button>}
+    </span>
   );
 }
 

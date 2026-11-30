@@ -23,12 +23,12 @@ export function DocLangPicker({ value, onChange, className }: { value: Locale; o
 }
 
 /** Saves the document as a real PDF file, made on the server in the chosen language. */
-export function DownloadPdf({ kind, id, lang, variant = "secondary", day, vendor, event, mode, label = "Download PDF", className }: { kind: PdfKind; id: string; lang: Locale; variant?: "primary" | "secondary" | "ghost"; day?: string; /** A vendor's work order for extra services: the event is `id` */ vendor?: string; /** The letterhead menu of one event */ event?: string; /** The letterhead's sample menu or blank page; `id` is the account's */ mode?: "sample" | "blank"; label?: string; className?: string }) {
+export function DownloadPdf({ kind, id, lang, variant = "secondary", day, vendor, event, mode, design, label = "Download PDF", className }: { kind: PdfKind; id: string; lang: Locale; variant?: "primary" | "secondary" | "ghost"; day?: string; /** A vendor's work order for extra services: the event is `id` */ vendor?: string; /** The letterhead menu of one event */ event?: string; /** The letterhead's sample menu or blank page; `id` is the account's */ mode?: "sample" | "blank"; /** The letterhead to print on: "designed" or an uploaded design's id */ design?: string; label?: string; className?: string }) {
   const [busy, setBusy] = React.useState(false);
   const download = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/pdf?kind=${kind}&id=${id}&lang=${lang}${day ? `&day=${day}` : ""}${vendor ? `&vendor=${vendor}` : ""}${event ? `&event=${event}` : ""}${mode ? `&mode=${mode}` : ""}`, { headers: { Authorization: `Bearer ${sessionToken() ?? ""}` } });
+      const res = await fetch(`/api/pdf?kind=${kind}&id=${id}&lang=${lang}${day ? `&day=${day}` : ""}${vendor ? `&vendor=${vendor}` : ""}${event ? `&event=${event}` : ""}${mode ? `&mode=${mode}` : ""}${design ? `&design=${encodeURIComponent(design)}` : ""}`, { headers: { Authorization: `Bearer ${sessionToken() ?? ""}` } });
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "The PDF could not be made.");
       const name = res.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `${kind}.pdf`;
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await res.blob()), download: name });

@@ -1,19 +1,20 @@
 "use client";
 
-import { CalendarDays, CookingPot, Copy, Plus, Trash2, Users, UtensilsCrossed } from "lucide-react";
+import { CalendarDays, CookingPot, Copy, Images, Plus, Sparkles, Trash2, Users, UtensilsCrossed } from "lucide-react";
 import * as React from "react";
 import { MoneyInput } from "@/components/shared/blocks";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Card } from "@/components/ui/primitives";
 import { chargeAmount, priceFunction } from "@/lib/pricing";
-import { timeRange } from "@/lib/services";
+import { swaminarayanText, timeRange } from "@/lib/services";
 import { suggestedHeadcount, workerRoles } from "@/lib/staff";
 import { useStore } from "@/lib/store";
 import { assetRequirement } from "@/lib/supply";
 import { useSupply } from "@/lib/supply-store";
 import type { Asset } from "@/lib/supply-types";
 import type { EventCharge, EventFunction, QuoteDraft, SamplePhoto } from "@/lib/types";
+import { AssetThumb } from "@/components/supply/common";
 import { VendorPicker } from "./vendor-picker";
 import { findPhoto, NoPhotosYet, PhotoStrip, PhotoThumb, SamplePhotoGallery, sameThing, ShowPhotosButton } from "./sample-photos";
 import { cn, fmtDate, money, num, rate, uid } from "@/lib/utils";
@@ -34,28 +35,21 @@ const headcount = (role: string, pax: number) => suggestedHeadcount(pax).find((t
  * Charges on each event, grouped by date: service staff by role and cutlery by the piece, priced from the caterer's own
  * rates and editable here, plus any other charge. Each event shows its food, its charges and its own total.
  */
-export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft: SetDraft }) {
+/**
+ * The staff roles, cutlery and photo helpers both the event cards and the photos section use. Only the roles the
+ * caterer offers in bookings (Settings → Service staff rates) are listed; the built-in list stands in until they set any.
+ */
+function useChargeLines(setDraft: SetDraft) {
   const tenant = useStore((s) => s.tenant);
   const items = useStore((s) => s.items);
-  const packages = useStore((s) => s.packages);
   const assets = useSupply((s) => s.assets);
-  const rates = React.useMemo(() => [...(tenant.staffRates ?? [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })), [tenant.staffRates]);
-  // Sample photos to show the client: a uniform for each staff role, a photo for each cutlery item.
-  const photos = useStore((s) => s.samplePhotos);
-  const [gallery, setGallery] = React.useState<{ open: boolean; start?: SamplePhoto }>({ open: false });
-  // A staff line shows its uniform, a cutlery line its item, and any other line a decoration (or cutlery) photo.
-  const photoOf = (c: EventCharge) => (c.kind === "worker" ? findPhoto(photos, "staff", c.label) : c.kind === "cutlery" ? findPhoto(photos, "cutlery", c.label) : c.label.trim() ? findPhoto(photos, "decor", c.label) ?? findPhoto(photos, "cutlery", c.label) : undefined);
-  const roles = React.useMemo(() => [...new Set([...rates.map((r) => r.name), ...workerRoles])], [rates]);
-  const rateOf = (role: string) => rates.find((r) => r.name.toLowerCase() === role.toLowerCase())?.rate ?? 0;
-
+  const rates = React.useMemo(() => [...(tenant.staffRates ?? [])].filter((r) => !r.hidden).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })), [tenant.staffRates]);
+  const roles = React.useMemo(() => (tenant.staffRates?.length ? rates.map((r) => r.name) : workerRoles), [rates, tenant.staffRates]);
+  const rateOf = (role: string) => tenant.staffRates?.find((r) => r.name.toLowerCase() === role.toLowerCase())?.rate ?? 0;
   const setCharges = (fnId: string, next: (c: EventCharge[]) => EventCharge[]) =>
     setDraft((d) => ({ functions: d.functions.map((f) => (f.id === fnId ? { ...f, charges: next(f.charges ?? []) } : f)) }));
-  const patch = (fnId: string, id: string, p: Partial<EventCharge>) => setCharges(fnId, (list) => list.map((c) => (c.id === id ? { ...c, ...p } : c)));
-  const setMainRate = (fnId: string, mainRate: number) => setDraft((d) => ({ functions: d.functions.map((f) => (f.id === fnId ? { ...f, mainRate: mainRate || undefined } : f)) }));
-
   const workerLine = (role: string, pax: number): EventCharge => ({ id: uid(), kind: "worker", ref: role, label: role, qty: headcount(role, pax), rate: rateOf(role) });
   const cutleryLine = (a: Asset, f: EventFunction): EventCharge => ({ id: uid(), kind: "cutlery", ref: a.id, label: a.name, qty: assetRequirement(a, f, items), rate: a.rentRate ?? 0 });
-
   /** A photo already has its line on this event. */
   const photoAdded = (f: EventFunction, p: SamplePhoto) =>
     (f.charges ?? []).some((c) => (p.kind === "staff" ? c.kind === "worker" : p.kind === "cutlery" ? c.kind !== "worker" : c.kind === "other") && sameThing(c.label, p.name));
@@ -66,6 +60,23 @@ export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft:
     const asset = p.kind === "cutlery" ? assets.find((a) => sameThing(a.name, p.name)) : undefined;
     setCharges(f.id, (list) => [...list, asset ? cutleryLine(asset, f) : { id: uid(), kind: "other", label: p.name, qty: p.kind === "cutlery" ? f.pax : 1, rate: 0 }]);
   };
+  return { tenant, items, assets, rates, roles, rateOf, setCharges, workerLine, cutleryLine, photoAdded, addFromPhoto };
+}
+
+/** The caterer has chosen to show sample photos while making a booking (Settings → Sample photos). */
+export const useBookingPhotos = () => !!useStore((s) => s.tenant.docs?.bookingPhotos);
+
+export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft: SetDraft }) {
+  const { tenant, items, assets, rates, roles, rateOf, setCharges, workerLine, cutleryLine } = useChargeLines(setDraft);
+  const packages = useStore((s) => s.packages);
+  // Photos show only when the caterer turned them on; then a line shows its uniform, cutlery item or decoration.
+  const showPhotos = useBookingPhotos();
+  const photos = useStore((s) => s.samplePhotos);
+  const [gallery, setGallery] = React.useState<{ open: boolean; start?: SamplePhoto }>({ open: false });
+  const photoOf = (c: EventCharge) => (!showPhotos ? undefined : c.kind === "worker" ? findPhoto(photos, "staff", c.label) : c.kind === "cutlery" ? findPhoto(photos, "cutlery", c.label) : c.label.trim() ? findPhoto(photos, "decor", c.label) ?? findPhoto(photos, "cutlery", c.label) : undefined);
+  const patch = (fnId: string, id: string, p: Partial<EventCharge>) => setCharges(fnId, (list) => list.map((c) => (c.id === id ? { ...c, ...p } : c)));
+  const setMainRate = (fnId: string, mainRate: number) => setDraft((d) => ({ functions: d.functions.map((f) => (f.id === fnId ? { ...f, mainRate: mainRate || undefined } : f)) }));
+  const decorAdded = (f: EventFunction) => (f.charges ?? []).some((c) => c.kind === "other" && /^decor/i.test(c.label.trim()));
 
   /** Every priced staff role, with the usual headcount for the guests. */
   const fillStaff = (f: EventFunction) =>
@@ -97,10 +108,8 @@ export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft:
           <h2 className="font-heading text-base font-semibold">Staff, cutlery and charges for each event</h2>
           <p className="text-xs text-text-muted">Prices come from your rates in Settings and Cutlery; change any line for this booking only. Under Supplied by, give a line to a third-party vendor: their work order is made for the order.</p>
         </div>
-        <ShowPhotosButton onClick={() => setGallery({ open: true })} />
       </div>
       <SamplePhotoGallery open={gallery.open} start={gallery.start} onOpenChange={(open) => setGallery({ open })} />
-      {photos.length === 0 && <NoPhotosYet />}
       {days.map(([date, fns]) => {
         const dayTotal = fns.reduce((s, f) => s + priceFunction(f, items, packages, tenant.slabs).eventTotal, 0);
         return (
@@ -119,7 +128,7 @@ export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft:
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h4 className="font-heading text-base font-semibold">{f.name}</h4>
-                      <p className="tnum text-xs text-text-muted">{timeRange(f)} · {num(f.pax)} guests{f.venue ? ` · ${f.venue}` : ""}</p>
+                      <p className="tnum text-xs text-text-muted">{timeRange(f)} · {num(f.pax)} guests{f.swaminarayanPct ? ` · Swaminarayan ${swaminarayanText(f)}` : ""}{f.venue ? ` · ${f.venue}` : ""}</p>
                     </div>
                     <p className="tnum text-right"><span className="block text-xs text-text-muted">Event total</span><span className="font-heading text-lg font-bold" data-testid="event-total">{money(price.eventTotal)}</span></p>
                   </div>
@@ -159,7 +168,7 @@ export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft:
                                   <Input aria-label={`Charge name for ${f.name}`} value={c.label} onChange={(e) => patch(f.id, c.id, { label: e.target.value })} placeholder="What is it for" className="!h-9" />
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-2">{photoOf(c) ? <PhotoThumb photo={photoOf(c)} onOpen={(p) => setGallery({ open: true, start: p })} /> : c.kind === "worker" ? <Users className="size-4 text-text-muted" strokeWidth={1.75} /> : <UtensilsCrossed className="size-4 text-text-muted" strokeWidth={1.75} />}{c.label}</span>
+                                <span className="inline-flex items-center gap-2">{showPhotos && c.kind === "cutlery" && assets.find((a) => a.id === c.ref)?.photoPath ? <AssetThumb asset={assets.find((a) => a.id === c.ref)!} className="size-9" /> : photoOf(c) ? <PhotoThumb photo={photoOf(c)} onOpen={(p) => setGallery({ open: true, start: p })} /> : c.kind === "worker" ? <Users className="size-4 text-text-muted" strokeWidth={1.75} /> : <UtensilsCrossed className="size-4 text-text-muted" strokeWidth={1.75} />}{c.label}</span>
                               )}
                             </td>
                             <td className="py-1.5 pr-2"><Input aria-label={`Quantity of ${c.label || "charge"} for ${f.name}`} inputMode="decimal" className="tnum !h-9" value={c.qty || ""} placeholder="0" onChange={(e) => patch(f.id, c.id, { qty: Number(e.target.value.replace(/[^\d.]/g, "")) || 0 })} /></td>
@@ -188,14 +197,14 @@ export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft:
                       <option value="">{assets.length ? "+ Cutlery…" : "No cutlery items yet"}</option>
                       {unusedAssets.map((a) => <option key={a.id} value={a.id}>{a.name}{a.rentRate ? ` · ${rate(a.rentRate)}` : ""}</option>)}
                     </Select>
+                    {!decorAdded(f) && <Button variant="ghost" onClick={() => setCharges(f.id, (list) => [...list, { id: uid(), kind: "other", label: "Decoration", qty: 1, rate: 0 }])}><Sparkles strokeWidth={1.75} />Decoration</Button>}
                     <Button variant="ghost" onClick={() => setCharges(f.id, (list) => [...list, { id: uid(), kind: "other", label: "", qty: 1, rate: 0 }])}><Plus strokeWidth={1.75} />Other charge</Button>
                     <span className="flex-1" />
                     {rates.some((r) => r.rate > 0) && <Button variant="ghost" onClick={() => fillStaff(f)}><Users strokeWidth={1.75} />Usual staff</Button>}
                     {assets.some((a) => (a.rentRate ?? 0) > 0) && <Button variant="ghost" onClick={() => fillCutlery(f)}><UtensilsCrossed strokeWidth={1.75} />All cutlery</Button>}
                     {draft.functions.length > 1 && charges.length > 0 && <Button variant="ghost" onClick={() => copyToOthers(f)}><Copy strokeWidth={1.75} />Same for every event</Button>}
                   </div>
-                  <PhotoStrip title={f.name} isAdded={(p) => photoAdded(f, p)} onAdd={(p) => addFromPhoto(f, p)} onOpen={(p) => setGallery({ open: true, start: p })} />
-                  {!rates.length && <p className={cn("mt-2 text-xs text-text-muted")}>Tip: set what you charge for each staff role in Settings, Service staff rates, and it fills in here.</p>}
+                  {!tenant.staffRates?.length && <p className={cn("mt-2 text-xs text-text-muted")}>Tip: set what you charge for each staff role in Settings, Service staff rates, and it fills in here. Only the roles listed there are offered.</p>}
                 </Card>
               );
             })}
@@ -203,5 +212,44 @@ export function EventCharges({ draft, setDraft }: { draft: QuoteDraft; setDraft:
         );
       })}
     </div>
+  );
+}
+
+/**
+ * Sample photos, at the very bottom of Step 3 and only when the caterer turned them on in Settings → Sample photos:
+ * staff uniforms, cutlery and decoration to show the client, each with Add to put that line on the chosen event.
+ */
+export function BookingPhotos({ draft, setDraft }: { draft: QuoteDraft; setDraft: SetDraft }) {
+  const show = useBookingPhotos();
+  const photos = useStore((s) => s.samplePhotos);
+  const { photoAdded, addFromPhoto } = useChargeLines(setDraft);
+  const [gallery, setGallery] = React.useState<{ open: boolean; start?: SamplePhoto }>({ open: false });
+  const [fnId, setFnId] = React.useState(draft.functions[0]?.id ?? "");
+  if (!show) return null;
+  const f = draft.functions.find((x) => x.id === fnId) ?? draft.functions[0];
+  return (
+    <Card className="p-4 md:p-5" aria-label="Sample photos">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-2 font-heading text-base font-semibold"><Images className="size-4 text-primary" strokeWidth={1.75} />Photos</h2>
+          <p className="text-xs text-text-muted">Staff uniforms, cutlery and decoration to show the client. Add puts it on the event.</p>
+        </div>
+        <ShowPhotosButton onClick={() => setGallery({ open: true })} />
+      </div>
+      {photos.length === 0 ? <div className="mt-3"><NoPhotosYet /></div> : f && (
+        <>
+          {draft.functions.length > 1 && (
+            <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-text-muted">Add to</span>
+              <Select aria-label="Event to add photos to" value={f.id} onChange={(e) => setFnId(e.target.value)} className="!h-9 w-auto">
+                {draft.functions.map((x) => <option key={x.id} value={x.id}>{x.name}{x.date ? ` · ${fmtDate(x.date, { day: "numeric", month: "short" })}` : ""}</option>)}
+              </Select>
+            </label>
+          )}
+          <PhotoStrip title={f.name} isAdded={(p) => photoAdded(f, p)} onAdd={(p) => addFromPhoto(f, p)} onOpen={(p) => setGallery({ open: true, start: p })} />
+        </>
+      )}
+      <SamplePhotoGallery open={gallery.open} start={gallery.start} onOpenChange={(open) => setGallery({ open })} />
+    </Card>
   );
 }

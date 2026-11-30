@@ -15,7 +15,7 @@ import { isWithin, rootOf, roots, subPath, treeOrder } from "@/lib/categories";
 import { categoryIcon } from "@/lib/icons";
 import { additionLine } from "@/lib/packages";
 import { marginTone, priceFunction, priceQuote } from "@/lib/pricing";
-import { serviceLine, timeRange, useFoodTypes } from "@/lib/services";
+import { serviceLine, swaminarayanGuests, timeRange, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
 import type { Diet, Discount, EventFunction, ExtraCharge, MenuItem } from "@/lib/types";
 import { cn, money, num } from "@/lib/utils";
@@ -94,6 +94,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
   );
 
   const foodType = foodTypes.find((t) => t.id === fn.foodTypeId);
+  const swamiReady = useStore((s) => s.swaminarayanReady);
   const patch = (changes: Partial<EventFunction>) => onChange(functions.map((f) => (f.id === fn.id ? { ...f, ...changes } : f)));
   const pickFoodType = (id: string) => {
     // A package made for another food type no longer fits.
@@ -334,7 +335,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
               <DropdownMenuTrigger asChild><Button variant="ghost" className="shrink-0"><Copy strokeWidth={1.75} />Copy menu from</Button></DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 {functions.filter((f) => f.id !== fn.id).map((f) => (
-                  <DropdownMenuItem key={f.id} onSelect={() => patch({ packageId: f.packageId, packagePrice: f.packagePrice, itemPrices: f.itemPrices && { ...f.itemPrices }, mainRate: f.mainRate, categoryPrices: f.categoryPrices && { ...f.categoryPrices }, itemIds: [...f.itemIds] })}>{f.name}<span className="tnum ml-auto text-xs text-text-muted">{f.itemIds.length} dishes</span></DropdownMenuItem>
+                  <DropdownMenuItem key={f.id} onSelect={() => patch({ packageId: f.packageId, packagePrice: f.packagePrice, itemPrices: f.itemPrices && { ...f.itemPrices }, mainRate: f.mainRate, categoryPrices: f.categoryPrices && { ...f.categoryPrices }, swaminarayanPct: f.swaminarayanPct, itemIds: [...f.itemIds] })}>{f.name}<span className="tnum ml-auto text-xs text-text-muted">{f.itemIds.length} dishes</span></DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -375,6 +376,8 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
               )}
             </div>
           )}
+
+          {!needsFoodType && swamiReady && <SwaminarayanField fn={fn} onChange={(swaminarayanPct) => patch({ swaminarayanPct })} />}
 
           {!needsFoodType && (<>
           {/* Search, filters and category tabs: one bar that stays at the top while the dishes scroll. */}
@@ -550,6 +553,46 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
           </div>
         )}
       </Sheet>
+    </div>
+  );
+}
+
+/**
+ * The share of this service's guests served Swaminarayan food (no onion, no garlic), in %, typed while making the
+ * client's menu. The guests it comes to are shown beside it; the kitchen and the documents carry both.
+ */
+function SwaminarayanField({ fn, onChange }: { fn: EventFunction; onChange: (pct: number | undefined) => void }) {
+  const [text, setText] = React.useState(fn.swaminarayanPct ? String(fn.swaminarayanPct) : "");
+  // Another service picked, or the value changed elsewhere (Copy menu from): show what it holds now.
+  const [shown, setShown] = React.useState({ id: fn.id, pct: fn.swaminarayanPct });
+  if (shown.id !== fn.id || shown.pct !== fn.swaminarayanPct) {
+    setShown({ id: fn.id, pct: fn.swaminarayanPct });
+    if ((Number(text) || undefined) !== fn.swaminarayanPct) setText(fn.swaminarayanPct ? String(fn.swaminarayanPct) : "");
+  }
+  const guests = swaminarayanGuests(fn);
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-surface px-3 py-2">
+      <label htmlFor={`swami-${fn.id}`} className="text-sm font-medium">Swaminarayan food</label>
+      <span className="relative">
+        <input
+          id={`swami-${fn.id}`}
+          inputMode="decimal"
+          value={text}
+          placeholder="0"
+          onChange={(e) => {
+            const v = e.target.value.replace(/[^\d.]/g, "");
+            const n = Math.min(100, Number(v) || 0);
+            setText(Number(v) > 100 ? "100" : v);
+            onChange(n > 0 ? Math.round(n * 100) / 100 : undefined);
+          }}
+          className="tnum h-9 w-20 rounded-lg border bg-surface pl-3 pr-7 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          aria-describedby={`swami-${fn.id}-help`}
+        />
+        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-text-muted">%</span>
+      </span>
+      <span id={`swami-${fn.id}-help`} className="tnum text-xs text-text-muted" data-no-title-case>
+        {guests ? `${num(guests)} of ${num(fn.pax)} guests, no onion and no garlic` : "of the guests, no onion and no garlic. Leave empty if none."}
+      </span>
     </div>
   );
 }

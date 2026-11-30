@@ -35,6 +35,8 @@ export interface NavItem {
   roles: Role[] | "all";
   /** Set for modules that are planned but not built yet */
   phase?: number;
+  /** Roles that may be given this module but do not have it until the owner ticks it for them in role settings */
+  optIn?: Role[];
 }
 
 export const navItems: NavItem[] = [
@@ -42,7 +44,8 @@ export const navItems: NavItem[] = [
   { key: "calendar", href: "/calendar", icon: CalendarDays, roles: ["owner", "sales", "operations", "kitchen"] },
   { key: "clients", href: "/clients", icon: Contact, roles: ["owner", "sales", "accountant"] },
   { key: "orders", href: "/orders", icon: ClipboardList, roles: ["owner", "sales", "operations", "accountant"] },
-  { key: "calculator", href: "/calculator", icon: Calculator, roles: ["owner", "sales", "accountant"] },
+  // Costs and profit: the owner and accountant by default; sales and event managers only when the owner ticks it.
+  { key: "calculator", href: "/calculator", icon: Calculator, roles: ["owner", "sales", "operations", "accountant"], optIn: ["sales", "operations"] },
   { key: "menu", href: "/menu", icon: UtensilsCrossed, roles: ["owner", "sales", "kitchen"] },
   { key: "publicmenu", href: "/public-menu", icon: Globe, roles: ["owner"] },
   { key: "kitchen", href: "/kitchen", icon: ChefHat, roles: ["owner", "operations", "kitchen"] },
@@ -68,12 +71,23 @@ export const navItems: NavItem[] = [
 /** Pages added later go with the module they belong to, so plans and role settings made before them still work. */
 const follows: Record<string, string> = { recipes: "purchase", calculator: "orders", publicmenu: "menu" };
 
+/**
+ * Whether a role may open a module: from the owner's ticks for that role when they set any (`modules`), otherwise
+ * the role's default. A page added later follows its module's tick, except one the role only gets when ticked.
+ */
+export function roleHas(role: Role, item: NavItem, modules?: string[]) {
+  if (!(item.roles === "all" || item.roles.includes(role))) return false;
+  const optIn = role !== "owner" && !!item.optIn?.includes(role);
+  if (!modules) return !optIn;
+  return modules.includes(item.key) || (!optIn && !!follows[item.key] && modules.includes(follows[item.key]));
+}
+
 export function navFor(role: Role, access?: TenantAccess, planModules?: string[]) {
   const narrowed = role === "owner" ? undefined : access?.roles[role];
   const has = (list: string[], key: string) => list.includes(key) || (!!follows[key] && list.includes(follows[key]));
   // The subscription plan can switch modules off for everyone; an empty list means all are included.
   const inPlan = (key: string) => !planModules?.length || key === "home" || key === "settings" || has(planModules, key);
-  return navItems.filter((n) => (n.roles === "all" || n.roles.includes(role)) && inPlan(n.key) && (!narrowed || n.key === "home" || has(narrowed.modules, n.key)));
+  return navItems.filter((n) => inPlan(n.key) && (n.key === "home" || roleHas(role, n, narrowed?.modules)));
 }
 
 /** The nav item a path belongs to, if any. */

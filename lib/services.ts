@@ -95,3 +95,9 @@ export function nextSlot(last?: Pick<EventFunction, "time" | "endTime">) {
   if (eh < sh || start > 22) return { time: "09:00", endTime: "12:00", nextDay: true };
   return { time: `${pad(start)}:${pad(em)}`, endTime: `${pad(Math.min(start + 3, 23))}:${pad(em)}`, nextDay: false };
 }
+
+/** Guests served Swaminarayan food (no onion, no garlic) on an event, from its share in %; 0 when none is set. */
+export const swaminarayanGuests = (f: Pick<EventFunction, "pax" | "swaminarayanPct">) => (f.swaminarayanPct ? Math.round((f.pax * f.swaminarayanPct) / 100) : 0);
+/** "20% · 10 guests", or "" when the event has no Swaminarayan share. */
+export const swaminarayanText = (f: Pick<EventFunction, "pax" | "swaminarayanPct">, guests = "guests") =>
+  f.swaminarayanPct ? `${+f.swaminarayanPct.toFixed(2)}%${f.pax ? ` · ${swaminarayanGuests(f)} ${guests}` : ""}` : "";

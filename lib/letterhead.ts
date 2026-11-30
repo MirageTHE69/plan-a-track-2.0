@@ -1,7 +1,8 @@
 import { byName, isWithin, lineage, roots } from "./categories";
 import { additionLine } from "./packages";
 import { sessionLabel } from "./services";
-import type { Client, EventFunction, FoodType, Letterhead, MenuCategory, MenuItem, MenuPackage, Tenant } from "./types";
+import { swaminarayanText } from "./services";
+import type { Client, Coordinator, EventFunction, FoodType, Letterhead, LetterheadDesign, MenuCategory, MenuItem, MenuPackage, Tenant } from "./types";
 import { parseDate } from "./utils";
 
 // The event menu on the caterer's letterhead (Order → Documents). This file turns a booking into the document's
@@ -22,6 +23,34 @@ export function defaultLetterhead(tenant: Pick<Tenant, "phone" | "email" | "addr
   }
   const address = cut ? `${parts.slice(0, cut).join(", ")},\n${parts.slice(cut).join(", ")}` : parts.join(", ");
   return { style: "designed", tagline: tenant.tagline ?? "", phones: tenant.phone ?? "", email: tenant.email ?? "", address, primary: LH_PRIMARY, accent: LH_ACCENT, top: 45, bottom: 30, side: 18 };
+}
+
+/**
+ * The uploaded designs. A letterhead saved before several designs could be kept holds its one design in the flat
+ * fields; it is read as a list of one, so nothing saved before is lost.
+ */
+export function designsOf(lh: Letterhead): LetterheadDesign[] {
+  if (lh.designs) return lh.designs;
+  if (!lh.filePath) return [];
+  const fileName = lh.fileName ?? "Letterhead";
+  return [{ id: "main", name: fileName.replace(/\.[^.]+$/, "") || "My letterhead", filePath: lh.filePath, fileType: lh.fileType ?? "pdf", fileName, top: lh.top, bottom: lh.bottom, side: lh.side, details: lh.details }];
+}
+
+/** The design used unless another is picked: the chosen default, or the first. */
+export const defaultDesign = (lh: Letterhead) => {
+  const list = designsOf(lh);
+  return list.find((d) => d.id === lh.designId) ?? list[0];
+};
+
+/**
+ * The letterhead to print: "designed" for the designed one, a design's id for that upload, or nothing for the
+ * account's default (its style, and its default design). An upload with no file falls back to the designed one.
+ */
+export function letterheadFor(lh: Letterhead, choice?: string): Letterhead {
+  const designs = designsOf(lh);
+  const design = choice && choice !== "designed" ? designs.find((d) => d.id === choice) : !choice && lh.style === "upload" ? defaultDesign(lh) : undefined;
+  if (!design) return { ...lh, style: "designed", filePath: undefined };
+  return { ...lh, style: "upload", filePath: design.filePath, fileType: design.fileType, fileName: design.fileName, top: design.top, bottom: design.bottom, side: design.side, details: design.details };
 }
 
 /** The colours of the document. The spec's own shades with its gold; mixed from the accent for any other. */
@@ -59,6 +88,8 @@ export interface LhEvent {
   time: string;
   guests: string;
   venue: string;
+  /** "20% · 10 guests" served Swaminarayan food, or "" */
+  swaminarayan: string;
   rows: LhRow[];
 }
 export interface LhBooking {
@@ -67,6 +98,9 @@ export interface LhBooking {
   functions: string[];
   contactName: string;
   contactPhone: string;
+  /** The coordinator for this booking, shown with the contact person */
+  coordinatorName: string;
+  coordinatorPhone: string;
   emails: string[];
   venue: [string, string];
   residing: string;
@@ -101,6 +135,7 @@ export function letterheadBooking(o: {
   packages: MenuPackage[];
   foodTypes: FoodType[];
   brand: string;
+  coordinator?: Coordinator;
 }): LhBooking {
   const fns = [...o.functions].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const meal = (f: EventFunction) => o.foodTypes.find((t) => t.id === f.foodTypeId)?.name || f.name || "Event";
@@ -156,6 +191,7 @@ export function letterheadBooking(o: {
       time: timeSpan(f),
       guests: f.pax ? `${f.pax} Persons` : "",
       venue: f.venue,
+      swaminarayan: swaminarayanText(f, "persons"),
       rows,
     };
   });
@@ -171,9 +207,12 @@ export function letterheadBooking(o: {
   return {
     party: c?.name ?? "",
     date,
-    functions: fns.map((f) => [meal(f), timeSpan(f), f.pax ? `${f.pax} Persons` : ""].filter(Boolean).join(" · ")),
+    // Over several days each service carries its date.
+    functions: fns.map((f) => [days.length > 1 && f.date ? lhDate(f.date) : "", meal(f), timeSpan(f), f.pax ? `${f.pax} Persons` : ""].filter(Boolean).join(" · ")),
     contactName: c?.name ?? "",
     contactPhone: [c?.phone, c?.altPhone].filter(Boolean).join(" · "),
+    coordinatorName: o.coordinator?.name.trim() ?? "",
+    coordinatorPhone: o.coordinator?.phone.trim() ?? "",
     emails: (c?.email ?? "").split(/[,;\s]+/).filter(Boolean),
     venue,
     residing: c?.address ?? "",
@@ -191,6 +230,8 @@ export function sampleBooking(brand: string): LhBooking {
     functions: ["Lunch · 12:00 PM – 02:00 PM · 125 Persons"],
     contactName: "Ms. Hinal Suthar",
     contactPhone: "+91 79931 53931",
+    coordinatorName: "Rakesh Patel",
+    coordinatorPhone: "+91 98250 12345",
     emails: ["hinal.suthar@zeppelin.com", "dharmesh.gohil@zeppelin.com"],
     venue: ["Alembic Campus", "Alembic Road, Vadodara"],
     residing: "Level 4, ADM Building, Alembic Campus, Alembic Road, Vadodara",
@@ -204,6 +245,7 @@ export function sampleBooking(brand: string): LhBooking {
       time: "12:00 – 02:00 PM",
       guests: "125 Persons",
       venue: "Alembic Campus",
+      swaminarayan: "",
       rows: [
         row("Pebble cooking", [{ sub: "The Art of Stone", items: ["Himalayan Salt Pebble Roasted Sweet Corn", "Smoked Cottage Cheese Schezwan Pepper", "Spicy Tangy Edamame"] }]),
         row("Sarafa bazaar", [{ items: ["Haridwar Ki Tikki", "Sorbet Dahi Bhalla with Kunafa Twist"] }]),

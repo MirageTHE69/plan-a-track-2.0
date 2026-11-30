@@ -41,6 +41,9 @@ export async function GET(request: Request) {
   const event = url.searchParams.get("event") ?? "";
   const mode = url.searchParams.get("mode") ?? "";
   if ((event || mode) && (kind !== "letterhead" || (event && !/^[0-9a-f-]{36}$/i.test(event)) || (mode && !["sample", "blank"].includes(mode)))) return Response.json({ error: "Unknown document." }, { status: 400 });
+  // Which of the caterer's letterheads to print on: "designed" or an uploaded design's id.
+  const design = url.searchParams.get("design") ?? "";
+  if (design && (kind !== "letterhead" || !/^[\w-]{1,64}$/.test(design))) return Response.json({ error: "Unknown document." }, { status: 400 });
   // The person's session token: checked here, then given to the built-in browser so the print page loads their data
   // exactly as their own browser would (the session lives in localStorage, not in a cookie).
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -64,7 +67,7 @@ export async function GET(request: Request) {
   try {
     const page = await browser.newPage();
     await page.evaluateOnNewDocument((s) => localStorage.setItem("plan-a-track-session", s), session);
-    const query = new URLSearchParams({ ...(lang ? { lang } : {}), ...(day ? { day } : {}), ...(vendor ? { vendor } : {}), ...(event ? { event } : {}), ...(mode ? { mode } : {}) }).toString();
+    const query = new URLSearchParams({ ...(lang ? { lang } : {}), ...(day ? { day } : {}), ...(vendor ? { vendor } : {}), ...(event ? { event } : {}), ...(mode ? { mode } : {}), ...(design ? { design } : {}) }).toString();
     await page.goto(`${origin}/print/${kind}/${id}${query ? `?${query}` : ""}`, { waitUntil: "networkidle0", timeout: 45000 });
     await page.waitForFunction(() => !!document.body.dataset.ready, { timeout: 30000 });
     const state = await page.evaluate(() => document.body.dataset.ready);

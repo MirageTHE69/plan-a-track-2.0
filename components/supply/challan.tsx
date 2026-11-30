@@ -15,7 +15,7 @@ import type { EventFunction, Order } from "@/lib/types";
 import { printLight } from "@/lib/ui";
 import { ServiceLabel } from "@/components/shared/blocks";
 import { cn, fmtDate, money, num, uid } from "@/lib/utils";
-import { Num } from "./common";
+import { AssetThumb, Num } from "./common";
 
 const statusLabel: Record<ChallanStatus, string> = { draft: "Not issued", issued: "Out at the event", returned: "Returned" };
 
@@ -85,7 +85,7 @@ export function ChallanEditor({ challan, fn }: { challan: Challan; fn: EventFunc
             {rows.map(({ l, a, free, short }) => (
               <React.Fragment key={l.id}>
                 <tr>
-                  <td className="py-1.5">{a?.name}{draft && short > 0 && <span className="block text-xs text-warning">Short by {num(short)}</span>}{!draft && l.rentedQty > 0 && <span className="block text-xs text-text-muted">{num(l.rentedQty)} rented</span>}</td>
+                  <td className="py-1.5"><span className="flex items-center gap-2">{a && <AssetThumb asset={a} className="size-8" />}<span>{a?.name}{draft && short > 0 && <span className="block text-xs text-warning">Short by {num(short)}</span>}{!draft && l.rentedQty > 0 && <span className="block text-xs text-text-muted">{num(l.rentedQty)} rented</span>}</span></span></td>
                   <td className={cn("py-1.5 text-right", free < l.required ? "text-warning" : "text-text-muted")}>{num(free)} of {num(a?.totalQty ?? 0)}</td>
                   <td className="py-1 pl-2">{draft ? <Num aria-label={`Needed ${a?.name}`} value={l.required} onChange={(v) => setLine(l.id, { required: Math.round(v) })} /> : <span className="block text-right">{num(l.required)}</span>}</td>
                   {draft ? (

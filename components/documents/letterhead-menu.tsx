@@ -8,7 +8,9 @@ import type { Letterhead } from "@/lib/types";
 
 // The event menu on the caterer's letterhead, as A4 pages of 794 × 1123 px. "designed": a booking cover, then menu
 // pages with the header, gold rules, a faint watermark and the maroon footer. "upload": the caterer's own design is
-// laid under each page by the PDF route, so these pages are transparent and keep inside its blank space.
+// laid under each page by the PDF route, so these pages are transparent and keep inside its blank space. Either way
+// the first page holds only the client and the catering services; the menus start on page 2. A blank uploaded design
+// (`details`) gets the company's logo, tagline, phones and email at the top of its space and the address at the foot.
 // Rows are measured once the fonts are in, then laid on pages greedily; a category never splits across pages.
 
 const serif = localFont({ src: [{ path: "../../app/fonts/cormorant-normal.woff2", weight: "500 600", style: "normal" }, { path: "../../app/fonts/cormorant-italic.woff2", weight: "500 600", style: "italic" }], display: "block" });
@@ -21,10 +23,14 @@ const SIDE = 56;
 const BODY_TOP = 175;
 const BODY_BOTTOM = 79 + 30;
 const mm = (n: number) => Math.round((n * 96) / 25.4);
+/** On a blank uploaded design: the company header and footer, inside its margins, above and below the menu. */
+const UP_HEAD = 122;
+const UP_FOOT = 54;
 
 type Page =
   | { kind: "cover" }
-  | { kind: "menu"; ev: LhEvent; first: boolean; rows: LhRow[]; closing: boolean; details: boolean }
+  | { kind: "details" }
+  | { kind: "menu"; ev: LhEvent; first: boolean; rows: LhRow[]; closing: boolean }
   | { kind: "blank" };
 
 export function LetterheadMenu({ booking, lh, brand, signature, blank, backdrop, guides, onReady }: {
@@ -43,8 +49,9 @@ export function LetterheadMenu({ booking, lh, brand, signature, blank, backdrop,
 }) {
   const t = lhTokens(lh);
   const upload = lh.style === "upload";
-  const top = upload ? mm(lh.top) : BODY_TOP;
-  const bottom = upload ? mm(lh.bottom) : BODY_BOTTOM;
+  const printed = upload && !!lh.details;
+  const top = upload ? mm(lh.top) + (printed ? UP_HEAD : 0) : BODY_TOP;
+  const bottom = upload ? mm(lh.bottom) + (printed ? UP_FOOT : 0) : BODY_BOTTOM;
   const side = upload ? mm(lh.side) : SIDE;
   const capacity = H - top - bottom;
   const measure = React.useRef<HTMLDivElement>(null);
@@ -61,17 +68,16 @@ export function LetterheadMenu({ booking, lh, brand, signature, blank, backdrop,
       const box = measure.current;
       if (!live || !box) return;
       const h = (key: string) => (box.querySelector<HTMLElement>(`[data-m="${CSS.escape(key)}"]`)?.offsetHeight ?? 0);
-      const out: Page[] = upload ? [] : [{ kind: "cover" }];
+      // Page 1 is the client and the catering services alone; the menus start on page 2.
+      const out: Page[] = [{ kind: upload ? "details" : "cover" }];
       booking.events.forEach((ev, e) => {
-        // In an uploaded design the booking's details open the first page, above the first menu.
-        const details = upload && e === 0;
-        let page: Extract<Page, { kind: "menu" }> = { kind: "menu", ev, first: true, rows: [], closing: false, details };
-        let used = h(`first-${ev.id}`) + (details ? h("details") : 0);
+        let page: Extract<Page, { kind: "menu" }> = { kind: "menu", ev, first: true, rows: [], closing: false };
+        let used = h(`first-${ev.id}`);
         ev.rows.forEach((row) => {
           const rh = h(`row-${ev.id}-${row.key}`);
           if (used + rh > capacity && page.rows.length) {
             out.push(page);
-            page = { kind: "menu", ev, first: false, rows: [], closing: false, details: false };
+            page = { kind: "menu", ev, first: false, rows: [], closing: false };
             used = h("cont");
           }
           page.rows.push(row);
@@ -81,7 +87,7 @@ export function LetterheadMenu({ booking, lh, brand, signature, blank, backdrop,
           // The thank-you and signature need their room on the last page, or go on one of their own.
           if (used + h("closing") > capacity) {
             out.push(page);
-            page = { kind: "menu", ev, first: false, rows: [], closing: true, details: false };
+            page = { kind: "menu", ev, first: false, rows: [], closing: true };
           } else page.closing = true;
         }
         out.push(page);
@@ -102,14 +108,13 @@ export function LetterheadMenu({ booking, lh, brand, signature, blank, backdrop,
   const measuring = !pages;
 
   const style = { "--lh-serif": serif.style.fontFamily, "--lh-sans": sans.style.fontFamily, fontFamily: "var(--lh-sans)", color: t.ink } as React.CSSProperties;
-  const frame = { lh, t, brand, upload, top, bottom, side, backdrop, guides };
+  const frame = { lh, t, brand, upload, top, bottom, side, backdrop, guides, printed };
   return (
     <div style={style} data-no-title-case className="lh-doc">
       <style>{`@page { size: A4; margin: 0 } .lh-doc * { box-sizing: border-box } .lh-page { break-after: page } .lh-page:last-child { break-after: auto }`}</style>
       {measuring && (
         // Off-screen copies of every block at the page's width, to measure.
         <div ref={measure} data-paging aria-hidden style={{ position: "absolute", left: -10000, top: 0, width: W - side * 2 }}>
-          {upload && <div data-m="details"><DetailsBlock booking={booking} t={t} /></div>}
           {booking.events.map((ev) => (
             <React.Fragment key={ev.id}>
               <div data-m={`first-${ev.id}`}><TitleBlock ev={ev} first t={t} /></div>
@@ -125,9 +130,9 @@ export function LetterheadMenu({ booking, lh, brand, signature, blank, backdrop,
           <Cover key={i} booking={booking} {...frame} />
         ) : (
           <Frame key={i} {...frame}>
+            {p.kind === "details" && <DetailsBlock booking={booking} t={t} />}
             {p.kind === "menu" && (
               <>
-                {p.details && <DetailsBlock booking={booking} t={t} />}
                 <TitleBlock ev={p.ev} first={p.first} t={t} />
                 {p.rows.map((r, j) => <MenuRow key={r.key} row={r} t={t} last={j === p.rows.length - 1} />)}
                 {p.closing && <div style={{ marginTop: "auto" }}><Closing brand={brand} t={t} signature={signature} /></div>}
@@ -140,15 +145,26 @@ export function LetterheadMenu({ booking, lh, brand, signature, blank, backdrop,
   );
 }
 
-const blankEvent: LhEvent = { id: "x", title: "Menu", eyebrow: "Menu", date: "", session: "", time: "", guests: "", venue: "", rows: [] };
+const blankEvent: LhEvent = { id: "x", title: "Menu", eyebrow: "Menu", date: "", session: "", time: "", guests: "", venue: "", swaminarayan: "", rows: [] };
 
-type FrameProps = { lh: Letterhead; t: LhTokens; brand: string; upload: boolean; top: number; bottom: number; side: number; backdrop?: string; guides?: boolean };
+type FrameProps = { lh: Letterhead; t: LhTokens; brand: string; upload: boolean; top: number; bottom: number; side: number; backdrop?: string; guides?: boolean; printed?: boolean };
 
-/** One A4 page. Designed: strips, header, rule, watermark and footer around the body. Upload: the body alone. */
-function Frame({ lh, t, brand, upload, top, bottom, side, backdrop, guides, children }: FrameProps & { children?: React.ReactNode }) {
+/**
+ * One A4 page. Designed: strips, header, rule, watermark and footer around the body. Upload: the body alone, with the
+ * company header and address printed inside the design's margins when the design is blank paper.
+ */
+function Frame({ lh, t, brand, upload, top, bottom, side, backdrop, guides, printed, children }: FrameProps & { children?: React.ReactNode }) {
   const page: React.CSSProperties = { width: W, height: "296.9mm", position: "relative", overflow: "hidden", background: !upload ? "#fff" : backdrop ? `#fff url("${backdrop}") center / 100% 100% no-repeat` : guides ? "#fff" : "transparent" };
   const body: React.CSSProperties = { position: "absolute", top, bottom, left: side, right: side, display: "flex", flexDirection: "column", outline: guides ? "2px dashed #94a3b8" : undefined, outlineOffset: 4 };
-  if (upload) return <section className="lh-page" style={page}><div style={body}>{children}</div></section>;
+  if (upload) {
+    return (
+      <section className="lh-page" style={page}>
+        {printed && <PrintedHeader lh={lh} t={t} brand={brand} style={{ position: "absolute", top: mm(lh.top), left: side, right: side }} />}
+        <div style={body}>{children}</div>
+        {printed && <PrintedFooter lh={lh} t={t} brand={brand} style={{ position: "absolute", bottom: mm(lh.bottom), left: side, right: side }} />}
+      </section>
+    );
+  }
   const phones = phoneList(lh.phones);
   const logo = mediaUrl(lh.logoPath);
   const mark = mediaUrl(lh.markPath);
@@ -171,6 +187,40 @@ function Frame({ lh, t, brand, upload, top, bottom, side, backdrop, guides, chil
       <div style={{ position: "absolute", top, bottom, left: side, right: side, display: "flex", flexDirection: "column" }}>{children}</div>
       <Footer lh={lh} t={t} brand={brand} />
     </section>
+  );
+}
+
+/** On a blank uploaded design: the logo on the left; tagline, phones and email on the right; a double rule under. */
+function PrintedHeader({ lh, t, brand, style }: { lh: Letterhead; t: LhTokens; brand: string; style: React.CSSProperties }) {
+  const phones = phoneList(lh.phones);
+  const logo = mediaUrl(lh.logoPath);
+  return (
+    <header style={{ ...style, height: UP_HEAD - 18 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 24 }}>
+        {logo ? <img src={logo} alt={brand} style={{ width: 104, height: 84, objectFit: "contain", objectPosition: "left center" }} /> : <p style={{ font: "600 26px/1.1 var(--lh-serif)", color: t.primary, height: 84, display: "flex", alignItems: "center" }}>{brand}</p>}
+        <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 5, paddingTop: 2 }}>
+          {logo && <span style={{ font: "600 13px/1.2 var(--lh-sans)", letterSpacing: ".2em", textTransform: "uppercase", color: t.primary }}>{brand}</span>}
+          {lh.tagline && <i style={{ font: "italic 500 18px/1.2 var(--lh-serif)", color: t.primary }}>{lh.tagline}</i>}
+          {phones.length > 0 && <span style={{ fontSize: 12, color: t.inkSoft, letterSpacing: ".02em" }}>{phones.join("  ·  ")}</span>}
+          {lh.email && <span style={{ fontSize: 12, color: t.inkSoft }}>{lh.email}</span>}
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+        <div style={{ height: 1, background: t.rule }} />
+        <div style={{ height: 1, marginTop: 3, background: t.primary, opacity: 0.35 }} />
+      </div>
+    </header>
+  );
+}
+
+/** On a blank uploaded design: a rule, then the company name and its address. */
+function PrintedFooter({ lh, t, brand, style }: { lh: Letterhead; t: LhTokens; brand: string; style: React.CSSProperties }) {
+  const [a, b] = addressLines(lh.address);
+  return (
+    <footer style={{ ...style, height: UP_FOOT - 12, borderTop: `1px solid ${t.rule}`, paddingTop: 8, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 24 }}>
+      <span style={{ font: "600 11px/1.4 var(--lh-sans)", letterSpacing: ".24em", textTransform: "uppercase", color: t.primary, whiteSpace: "nowrap" }}>{brand}</span>
+      <address style={{ fontStyle: "normal", fontSize: 11, lineHeight: 1.5, color: t.inkSoft, textAlign: "right" }}>{a}{b && <><br />{b}</>}</address>
+    </footer>
   );
 }
 
@@ -234,25 +284,38 @@ function detailCells(b: LhBooking) {
   const cells: { label: string; body: React.ReactNode }[] = [];
   if (b.date) cells.push({ label: "Booking date", body: <p style={value}>{b.date}</p> });
   if (b.functions.length) cells.push({ label: b.functions.length > 1 ? "Functions" : "Function", body: b.functions.map((f, i) => <p key={i} style={value}>{f}</p>) });
-  if (b.contactName) cells.push({ label: "Contact person", body: <><p style={value}>{b.contactName}</p>{b.contactPhone && <p style={small}>{b.contactPhone}</p>}</> });
+  // The client's contact, then the coordinator looking after the booking with their number.
+  if (b.contactName || b.coordinatorName) {
+    cells.push({
+      label: "Contact person",
+      body: (
+        <>
+          {b.contactName && <p style={value}>{b.contactName}</p>}
+          {b.contactPhone && <p style={small}>{b.contactPhone}</p>}
+          {b.coordinatorName && <p style={{ ...small, marginTop: b.contactName ? 6 : 0 }}><span style={{ fontWeight: 600 }}>Coordinator:</span> {b.coordinatorName}{b.coordinatorPhone ? ` · ${b.coordinatorPhone}` : ""}</p>}
+        </>
+      ),
+    });
+  }
   if (b.venue[0]) cells.push({ label: "Venue", body: <><p style={value}>{b.venue[0]}</p>{b.venue[1] && <p style={small}>{b.venue[1]}</p>}</> });
   if (b.emails.length) cells.push({ label: "Email", body: b.emails.map((e) => <p key={e} style={small}>{e}</p>) });
   if (b.residing) cells.push({ label: "Residing address", body: <p style={small}>{b.residing}</p> });
   return cells;
 }
 
-/** In an uploaded design: the party and the booking's details at the top of the first page. */
+/** In an uploaded design: page 1, the party and the booking's details only, centred in the design's space. */
 function DetailsBlock({ booking, t }: { booking: LhBooking; t: LhTokens }) {
   const cells = detailCells(booking);
   return (
-    <div style={{ paddingBottom: 22 }}>
+    <div style={{ margin: "auto 0", paddingBottom: 24, textAlign: "center" }}>
       <p style={label(t, ".3em")}>Event booking details</p>
-      <h1 style={{ font: "600 34px/1.1 var(--lh-serif)", color: t.primary, marginTop: 6 }}>{booking.party}</h1>
-      <div style={{ marginTop: 12, borderTop: `1px solid ${t.rule}`, borderBottom: `1px solid ${t.rule}`, display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+      <h1 style={{ font: "600 40px/1.1 var(--lh-serif)", color: t.primary, marginTop: 10 }}>{booking.party}</h1>
+      <div style={{ display: "flex", justifyContent: "center" }}><Ornament t={t} /></div>
+      <div style={{ marginTop: 26, borderTop: `1px solid ${t.rule}`, borderBottom: `1px solid ${t.rule}`, display: "grid", gridTemplateColumns: "1fr 1fr", textAlign: "left" }}>
         {cells.map((c, i) => (
-          <div key={c.label} style={{ padding: "10px 14px", borderLeft: i % 2 ? `1px solid ${t.hairline}` : undefined, borderTop: i > 1 ? `1px solid ${t.hairline}` : undefined }}>
+          <div key={c.label} style={{ padding: "16px 18px", borderLeft: i % 2 ? `1px solid ${t.hairline}` : undefined, borderTop: i > 1 ? `1px solid ${t.hairline}` : undefined }}>
             <p style={label(t)}>{c.label}</p>
-            <div style={{ marginTop: 2 }}>{c.body}</div>
+            <div style={{ marginTop: 4 }}>{c.body}</div>
           </div>
         ))}
       </div>
@@ -274,7 +337,7 @@ const Diamond = ({ t }: { t: LhTokens }) => <span style={{ width: 7, height: 7, 
 
 /** "MENU · RECEPTION", "Lunch Menu" and the date; the first page of an event adds its session, time, guests and venue. */
 function TitleBlock({ ev, first, t }: { ev: LhEvent; first: boolean; t: LhTokens }) {
-  const info = [["Session", ev.session], ["Time", ev.time], ["Guests", ev.guests], ["Venue", ev.venue]].filter(([, v]) => v);
+  const info = [["Session", ev.session], ["Time", ev.time], ["Guests", ev.guests], ["Swaminarayan", ev.swaminarayan], ["Venue", ev.venue]].filter(([, v]) => v);
   return (
     <div style={{ paddingBottom: first && info.length ? 14 : 4 }}>
       <p style={label(t, ".3em")}>{first ? ev.eyebrow : "Menu · continued"}</p>
