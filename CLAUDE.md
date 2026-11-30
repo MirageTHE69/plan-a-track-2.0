@@ -2,6 +2,8 @@
 
 Read this first, along with `AGENTS.md`. It covers what the product is, where it runs, how to run it locally, how to deploy, how the code fits together, every feature built so far, and the rules for changing it.
 
+**Then read `docs/HANDOVER.md`:** the current state, how to start the local copy each session, and the next job (the first deploy from this repo, step by step).
+
 ## What it is
 
 Plan A Track is a multi-tenant SaaS for catering businesses in India, mostly in Gujarat. Each caterer (a tenant) runs the whole job in it:
