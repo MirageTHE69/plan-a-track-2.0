@@ -1,0 +1,266 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* G2 colour tokens. Components use these through the Tailwind theme below, never a raw hex. */
+:root {
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --surface-muted: #f3eee6;
+  --border: #e7dfd3;
+  --text: #1c1917;
+  --text-muted: #6b635a;
+  --primary: #c2410c;
+  --primary-hover: #9a3412;
+  --primary-soft: #fff1e6;
+  --primary-fg: #ffffff;
+  --accent-gold: #b8862b;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
+  --info: #1d4ed8;
+  --brand: var(--primary);
+  --brand-fg: #ffffff;
+  --elev-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 2px 8px rgb(28 25 23 / 0.05);
+  --elev-sheet: 0 8px 24px rgb(28 25 23 / 0.1), 0 24px 56px rgb(28 25 23 / 0.14);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #141210;
+  --surface: #1e1b18;
+  --surface-muted: #292521;
+  --border: #3a342e;
+  --text: #f5f1ea;
+  --text-muted: #a8a096;
+  --primary: #f97316;
+  --primary-hover: #fb923c;
+  --primary-soft: #3b2314;
+  --primary-fg: #141210;
+  --accent-gold: #d4a84b;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #60a5fa;
+  --elev-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.25);
+  --elev-sheet: 0 8px 24px rgb(0 0 0 / 0.45), 0 24px 56px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-fg: var(--primary-fg);
+  --color-accent-gold: var(--accent-gold);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --font-sans: var(--font-inter), var(--font-devanagari), var(--font-gujarati), system-ui, sans-serif;
+  --font-heading: var(--font-jakarta), var(--font-devanagari), var(--font-gujarati), system-ui, sans-serif;
+  --shadow-card: var(--elev-card);
+  --shadow-sheet: var(--elev-sheet);
+  --animate-sheet-right: sheet-right 200ms ease-out;
+  --animate-sheet-up: sheet-up 200ms ease-out;
+  --animate-fade: fade 150ms ease-out;
+  --animate-pop: pop 150ms ease-out;
+  --animate-unfold: unfold 180ms ease-out;
+}
+
+@keyframes sheet-right {
+  from { transform: translateX(24px); opacity: 0; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes pop {
+  from { transform: scale(0.97); opacity: 0; }
+}
+@keyframes unfold {
+  from { transform: translateY(-6px); opacity: 0; }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  button, [role="button"], a, summary, label[for] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  ::selection {
+    background: var(--primary-soft);
+  }
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+@utility font-heading {
+  font-family: var(--font-heading);
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility skeleton {
+  background: var(--surface-muted);
+  border-radius: 8px;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}
+
+/* Printing a document that is open in a sheet: print the sheet, not the page behind it. */
+@media print {
+  body:has([role="dialog"]) [data-app-root] {
+    display: none !important;
+  }
+  [role="dialog"] {
+    position: static !important;
+    max-width: none !important;
+    max-height: none !important;
+    transform: none !important;
+    animation: none !important;
+    box-shadow: none !important;
+  }
+  [role="dialog"] .overflow-y-auto {
+    overflow: visible !important;
+  }
+}
+
+/* Thermal receipts: one narrow column, no shadows or rounded corners, receipt only. */
+@media print {
+  .print-thermal [role="dialog"] {
+    width: 74mm !important;
+    padding: 0 !important;
+  }
+  .print-thermal [data-thermal-hide] {
+    display: none !important;
+  }
+  .print-thermal [data-receipt] {
+    border: 0 !important;
+    border-radius: 0 !important;
+    font-size: 11px;
+  }
+}
+
+/* Marketing page motion. All of it is switched off by the reduced-motion rule above. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(28px); }
+}
+@utility animate-rise {
+  animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1), transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* Landing page: splash screen. Plays once per visit; CSS alone hides it, so the page never stays covered. */
+@keyframes splash-out {
+  0%, 72% { transform: translateY(0); }
+  100% { transform: translateY(-100%); visibility: hidden; }
+}
+@keyframes splash-mark {
+  from { transform: scale(0.55) rotate(-8deg); opacity: 0; }
+}
+@keyframes splash-name {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes splash-line {
+  from { transform: scaleX(0); }
+}
+.splash { animation: splash-out 2.1s cubic-bezier(0.7, 0, 0.2, 1) forwards; }
+.splash-mark { animation: splash-mark 600ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.splash-name { animation: splash-name 700ms 250ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+.splash-line { transform-origin: left; animation: splash-line 900ms 450ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+.splash-sub { animation: rise 600ms 650ms ease-out both; }
+:root[data-splash-seen] .splash { display: none; }
+
+/* Landing page: ambient hero motion. */
+@keyframes blob {
+  33% { transform: translate(40px, -30px) scale(1.08); }
+  66% { transform: translate(-30px, 20px) scale(0.95); }
+}
+@keyframes word-in {
+  from { opacity: 0; transform: translateY(0.45em); filter: blur(4px); }
+}
+@utility animate-blob { animation: blob 18s ease-in-out infinite; }
+.word-in { animation: word-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* Reveal variants on top of the base .reveal (fade and lift). */
+.reveal[data-from="left"] { transform: translateX(-48px); }
+.reveal[data-from="right"] { transform: translateX(48px); }
+.reveal[data-from="scale"] { transform: scale(0.94) translateY(24px); }
+.reveal.is-in[data-from] { transform: none; }
+
+/* Scroll-driven extras where the browser supports them; elsewhere the page simply stays still. */
+@supports (animation-timeline: scroll()) {
+  @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .scroll-progress { animation: progress linear both; animation-timeline: scroll(root); transform-origin: left; }
+  @keyframes draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .draw-line { animation: draw linear both; animation-timeline: view(); animation-range: entry 20% cover 55%; transform-origin: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash { display: none; }
+  .reveal[data-from] { transform: none; }
+}
