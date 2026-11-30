@@ -63,7 +63,7 @@ Never committed (`.env*` is git-ignored). Production values exist only in `share
 
 ## Run it locally (Windows, this machine)
 
-The local copy is the folder `PLANNERTECH`; tools sit beside it in `PLANNERTECH-tools` (not in git):
+Everything local lives in one folder, `scratch\PLANNERTECH-workspace`: `plannertech/` is this repo (open it in VS Code), `tools/` and `export/` sit beside it (not in git). `tools/` holds:
 - `node22/`: portable Node 22.23.5, the server's version. The machine's own Node is 20.12, which cannot build this app (Tailwind's `magic-string` is ESM-only). Put it first on the Windows PATH, in PowerShell: `$env:Path = "<tools>\node22;" + $env:Path`.
 - PostgreSQL 16 from the npm package `@embedded-postgres/windows-x64` (the EDB installer download is blocked here). Data in `pgdata/`; start it with `node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe -D pgdata -o "-p 5432 -c listen_addresses=localhost" -l pg.log start`. Superuser `postgres`, and the roles `plan_authenticator` and `plan_admin` with local-only passwords set in `load-db.cjs` and used by `.env.local` (neither is in git).
 - `load-db.cjs <db.sql>`: drops and reloads `plan_a_track` from a plain dump of the live database (`pg_dump --inserts --rows-per-insert=200 plan_a_track` on the server), creating the same roles.
@@ -75,7 +75,7 @@ node node_modules/next/dist/bin/next start -p 3210 -H 0.0.0.0   # http://localho
 node node_modules/typescript/bin/tsc --noEmit; node node_modules/eslint/bin/eslint.js <files>
 ```
 
-`.env.local` for the local copy points `DATABASE_URL` / `DATABASE_ADMIN_URL` at `localhost:5432/plan_a_track`, `UPLOAD_DIR` at `PLANNERTECH/uploads` (a copy of the server's media) and `APP_ORIGIN` at `http://localhost:3210`, with its own `LOCAL_AUTH_SECRET`. Real customer data is in the local copy: keep it on this machine.
+`.env.local` for the local copy points `DATABASE_URL` / `DATABASE_ADMIN_URL` at `localhost:5432/plan_a_track`, `UPLOAD_DIR` at `plannertech/uploads` (a copy of the server's media) and `APP_ORIGIN` at `http://localhost:3210`, with its own `LOCAL_AUTH_SECRET`. Real customer data is in the local copy: keep it on this machine.
 
 ## Deploy (always ask the owner first)
 

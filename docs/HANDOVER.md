@@ -4,17 +4,23 @@ Read `CLAUDE.md` first for the whole project. This note is the current state and
 
 ## Where to work
 
-- Open the folder `C:\Users\Mirage Thakore\.gemini\antigravity-ide\scratch\PLANNERTECH` in VS Code. It is this git repo **and** it holds what git leaves out: `.env.local`, `uploads/` (a copy of the live media), `node_modules`. Do not replace it with a fresh clone; if you ever must, copy those three across.
-- `PLANNERTECH-tools` beside it holds the portable Node 22, the portable PostgreSQL 16 and its data (`pgdata/`), `load-db.cjs` and `smoke.mjs`.
+- Everything for this project is in one folder, `C:\Users\Mirage Thakore\.gemini\antigravity-ide\scratch\PLANNERTECH-workspace`:
+  `plannertech` (this repo), `tools` and `export`.
+- Open `PLANNERTECH-workspace\plannertech` in VS Code. It is this git repo **and** it holds what git leaves out: `.env.local`, `uploads/` (a copy of the live media), `node_modules`. Do not replace it with a fresh clone; if you ever must, copy those three across.
+- `tools` beside it holds the portable Node 22, the portable PostgreSQL 16 and its data (`pgdata/`), `load-db.cjs` and `smoke.mjs`.
+- `export` beside it holds the download from the server on 30 Nov: `db.dump` (custom format), `db.sql` (plain, for `load-db.cjs`), `uploads.tgz`, `source.tgz`, `roles.sql`, the systemd unit and the names of the server settings.
 - `PLAN-A-TRACK-PANEL-old` is the Supabase-era folder: kept for the Shyam sheets (`shyam caterars/`), old test scripts (`brag-output/work/`) and screenshots (`Updates/`). Not used for code any more.
 
 ## Start the local copy (each session, PowerShell)
 
 ```powershell
-$T = "C:\Users\Mirage Thakore\.gemini\antigravity-ide\scratch\PLANNERTECH-tools"
+$W = "C:\Users\Mirage Thakore\.gemini\antigravity-ide\scratch\PLANNERTECH-workspace"
+$T = "$W\tools"
 $env:Path = "$T\node22;" + $env:Path
-& "$T\node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe" -D "$T\pgdata" -o "-p 5432 -c listen_addresses=localhost" -l "$T\pg.log" start
-cd "C:\Users\Mirage Thakore\.gemini\antigravity-ide\scratch\PLANNERTECH"
+# The database runs as its own process (started inside a terminal command, it holds that terminal and dies with it).
+Start-Process -WindowStyle Hidden -FilePath "$T\node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe" -ArgumentList @("-D", "`"$T\pgdata`"", "-o", "`"-p 5432 -c listen_addresses=localhost`"", "-l", "`"$T\pg.log`"", "start")
+# Stop it with: & "$T\node_modules\@embedded-postgres\windows-x64\native\bin\pg_ctl.exe" -D "$T\pgdata" stop -m fast
+cd "$W\plannertech"
 node node_modules/next/dist/bin/next build        # after code changes; run twice if it stops on the security notice
 node node_modules/next/dist/bin/next start -p 3210 -H 0.0.0.0
 ```
