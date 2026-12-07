@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
+import { Field, Input, PasswordInput } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Switch } from "@/components/ui/primitives";
 import { BLUR } from "@/lib/icons";
 import { useStore } from "@/lib/store";
@@ -134,7 +134,7 @@ function LoginForm() {
             {!recoveryReady && <Field label={signup ? t("email") : t("emailOrId")} hint={signup || forgot ? undefined : t("emailOrIdHint")}><Input className="!h-11" type={signup ? "email" : "text"} name={signup ? "email" : "username"} autoComplete={signup ? "email" : "username"} autoCapitalize="none" spellCheck={false} required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></Field>}
             {!forgot && (
               <Field label={t("password")} hint={signup ? t("passwordHint") : undefined}>
-                <Input className="!h-11" type="password" name="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={signup ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <PasswordInput className="!h-11" name="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={signup ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} />
               </Field>
             )}
             {mode === "signin" && <button type="button" onClick={() => { setMode("forgot"); setError(""); }} className="block w-full text-right text-sm font-medium text-primary hover:underline">{t("forgotPassword")}</button>}

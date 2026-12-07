@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
+import { Field, PasswordInput } from "@/components/ui/input";
 import { BLUR } from "@/lib/icons";
 
 export default function ResetPasswordPage() {
@@ -70,8 +70,8 @@ function ResetPasswordForm() {
               <h1 className="mt-5 font-heading text-3xl font-bold">{t("resetTitle")}</h1>
               <p className="mt-2 text-base text-text-muted">{t("resetSubtitle")}</p>
               <div className="mt-8 space-y-4">
-                <Field label={t("newPassword")} hint={t("passwordHint")}><Input className="!h-11" type="password" autoComplete="new-password" minLength={8} maxLength={128} required autoFocus value={password} onChange={(event) => setPassword(event.target.value)} /></Field>
-                <Field label={t("confirmPassword")}><Input className="!h-11" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirm} onChange={(event) => setConfirm(event.target.value)} /></Field>
+                <Field label={t("newPassword")} hint={t("passwordHint")}><PasswordInput className="!h-11" autoComplete="new-password" minLength={8} maxLength={128} required autoFocus value={password} onChange={(event) => setPassword(event.target.value)} /></Field>
+                <Field label={t("confirmPassword")}><PasswordInput className="!h-11" autoComplete="new-password" minLength={8} maxLength={128} required value={confirm} onChange={(event) => setConfirm(event.target.value)} /></Field>
                 {!token && <p role="alert" className="rounded-lg bg-danger/10 p-3 text-sm text-danger">{t("resetInvalid")}</p>}
                 {error && <p role="alert" className="rounded-lg bg-danger/10 p-3 text-sm text-danger">{error}</p>}
                 <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} disabled={!token}>{t("updatePassword")}</Button>

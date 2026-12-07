@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, Search } from "lucide-react";
 import { Popover } from "radix-ui";
 import * as React from "react";
 import { cn } from "@/lib/utils";
@@ -8,6 +8,26 @@ const field =
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(field, "h-11 md:h-9", className)} {...props} />;
+}
+
+/** A password field with an eye button that shows or hides what was typed. */
+export function PasswordInput({ className, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [shown, setShown] = React.useState(false);
+  return (
+    <span className="relative block">
+      <input className={cn(field, "h-11 pr-11 md:h-9", className)} {...props} type={shown ? "text" : "password"} />
+      <button
+        type="button"
+        onClick={(e) => { e.preventDefault(); setShown((v) => !v); }}
+        aria-label={shown ? "Hide password" : "Show password"}
+        aria-pressed={shown}
+        title={shown ? "Hide password" : "Show password"}
+        className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+      >
+        {shown ? <EyeOff className="size-4" strokeWidth={1.75} /> : <Eye className="size-4" strokeWidth={1.75} />}
+      </button>
+    </span>
+  );
 }
 
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
