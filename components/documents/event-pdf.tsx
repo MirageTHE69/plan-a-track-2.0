@@ -6,7 +6,7 @@ import { DocHeader, DocPayBlock, docStyle, useDocs } from "@/components/document
 import { VegMark } from "@/components/shared/badges";
 import { byDay } from "@/components/sales/event-charges";
 import type { DocumentData } from "@/components/sales/quote-document";
-import { isWithin, roots } from "@/lib/categories";
+import { isWithin, placeItems, roots } from "@/lib/categories";
 import { dishName, docT } from "@/lib/doc-i18n";
 import { additionLine } from "@/lib/packages";
 import { chargeAmount, priceFunction, priceQuote } from "@/lib/pricing";
@@ -149,7 +149,7 @@ function EventBlock({ f, showPrices, lang }: { f: EventFunction; showPrices: boo
   const t = docT(lang);
   const price = priceFunction(f, items, packages, tenant.slabs);
   const pkg = packages.find((p) => p.id === f.packageId);
-  const picked = f.itemIds.map((id) => items.find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
+  const picked = f.itemIds.map((id) => placeItems(f, items).find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
   const charges = (f.charges ?? []).filter((c) => chargeAmount(c));
   const service = foodTypes.find((x) => x.id === f.foodTypeId)?.name;
 

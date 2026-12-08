@@ -268,7 +268,12 @@ export interface MenuItem {
   /** Third-party agency that makes an outsourced dish, and what they charge per unit */
   agencyId?: string;
   agencyRate: number;
+  /** Other categories the dish is also shown in, each with its own price there if set; absent until 0031 has been run */
+  alsoIn?: AlsoIn[];
 }
+
+/** A category a dish is also shown in besides its home category; no price means the dish's own price. */
+export interface AlsoIn { categoryId: string; price?: number }
 
 export interface PackageRule {
   categoryId: string;
@@ -331,6 +336,8 @@ export interface EventFunction {
   categoryPrices?: Record<string, number>;
   /** Share of the guests, in %, served Swaminarayan food (no onion, no garlic); absent until 0030 has been run */
   swaminarayanPct?: number;
+  /** The category each dish was picked from, keyed by item id, when it is not the dish's home category (0031) */
+  itemCats?: Record<string, string>;
 }
 
 export interface ExtraCharge {

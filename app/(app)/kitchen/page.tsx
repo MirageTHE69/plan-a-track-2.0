@@ -16,6 +16,7 @@ import { serviceLine, timeRange, useFoodTypes } from "@/lib/services";
 import type { EventFunction, MenuItem } from "@/lib/types";
 import { printLight } from "@/lib/ui";
 import { addDays, cn, fmtDate, fmtTime, isoDate, num, parseDate } from "@/lib/utils";
+import { placeItems } from "@/lib/categories";
 
 const tone: Record<DishStatus, string> = {
   pending: "bg-surface-muted text-text-muted",
@@ -39,7 +40,7 @@ function useProduction(date: string) {
       for (const fn of o.functions) {
         if (fn.date !== date) continue;
         for (const id of fn.itemIds) {
-          const item = items.find((i) => i.id === id);
+          const item = placeItems(fn, items).find((i) => i.id === id);
           // Outsourced dishes arrive from the agency; the kitchen does not cook them.
           if (!item || item.outsourced) continue;
           const category = categories.find((c) => c.id === item.categoryId)?.name ?? "";

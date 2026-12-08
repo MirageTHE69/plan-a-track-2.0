@@ -6,7 +6,7 @@ import { VegMark } from "@/components/shared/badges";
 import { MoneyInput } from "@/components/shared/blocks";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/primitives";
-import { fullPath, pricedAtBooking, rootOf, subPath, treeOrder } from "@/lib/categories";
+import { fullPath, placeItems, pricedAtBooking, rootOf, subPath, treeOrder } from "@/lib/categories";
 import { menuPrices, priceFunction } from "@/lib/pricing";
 import { serviceLine, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
@@ -57,7 +57,7 @@ export function FoodPrices({ functions, onPatch }: { functions: EventFunction[];
             const mp = (i: MenuItem) => menu.get(i.id) ?? i.price;
             const pkg = packages.find((x) => x.id === f.packageId);
             const dishes = f.itemIds
-              .map((id) => items.find((i) => i.id === id))
+              .map((id) => placeItems(f, items).find((i) => i.id === id))
               .filter((i): i is MenuItem => !!i)
               .sort((a, b) => (order.get(a.categoryId) ?? 0) - (order.get(b.categoryId) ?? 0));
             const mains = dishes.filter((i) => !pkg && i.pricingType === "plate" && pricedAtBooking(i.categoryId));

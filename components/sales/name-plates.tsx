@@ -11,6 +11,7 @@ import { useStore } from "@/lib/store";
 import type { MenuItem, Order } from "@/lib/types";
 import { printLight } from "@/lib/ui";
 import { cn } from "@/lib/utils";
+import { placeItems } from "@/lib/categories";
 
 type Lang = "both" | "en" | "local";
 type Design = "classic" | "brand" | "minimal";
@@ -54,7 +55,7 @@ export function NamePlates({ order, open, onOpenChange }: { order: Order; open: 
   const [repeat, setRepeat] = React.useState<Record<string, number>>({});
   const fn = functions.find((f) => f.id === fnId) ?? functions[0];
   // Plates follow the menu's category order, so the printed stack matches the buffet line.
-  const dishes = categories.flatMap((c) => items.filter((i) => fn?.itemIds.includes(i.id) && i.categoryId === c.id));
+  const dishes = categories.flatMap((c) => placeItems(fn, items).filter((i) => fn?.itemIds.includes(i.id) && i.categoryId === c.id));
   const count = (id: string) => repeat[id] ?? 1;
   const plates = dishes.flatMap((d) => Array.from({ length: count(d.id) }, (_, i) => ({ d, key: `${d.id}-${i}` })));
 

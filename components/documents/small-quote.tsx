@@ -3,7 +3,7 @@
 import localFont from "next/font/local";
 import * as React from "react";
 import { byDay } from "@/components/sales/event-charges";
-import { pricedAtBooking, rootOf } from "@/lib/categories";
+import { placeItems, pricedAtBooking, rootOf } from "@/lib/categories";
 import { type FunctionPrice, chargeAmount, eventPrice, priceFunction, priceQuote } from "@/lib/pricing";
 import { eventSpan, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
@@ -30,7 +30,7 @@ function rateParts(f: EventFunction, items: MenuItem[], pkg: MenuPackage | undef
   // Built dish by dish, each category is one part, at the price typed for it or its dishes' total.
   else for (const part of p.parts) parts.set(part.categoryId, part.perPlate);
   for (const id of pkg ? f.itemIds : []) {
-    const i = items.find((x) => x.id === id);
+    const i = placeItems(f, items).find((x) => x.id === id);
     // Main course dishes are paid for by the main course rate, its own part below.
     if (!i || i.pricingType !== "plate" || (pkg ? !p.extraIds.includes(id) && !p.addOnIds.includes(id) : pricedAtBooking(i.categoryId))) continue;
     const price = eventPrice(f, items)(i);

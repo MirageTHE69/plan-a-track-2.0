@@ -143,6 +143,8 @@ interface Actions {
   /** False until 0030: the Swaminarayan food share per event, and cutlery item photos */
   swaminarayanReady: boolean;
   assetPhotosReady: boolean;
+  /** False until 0031: a dish shown in several categories */
+  alsoInReady: boolean;
   /** Puts the categories in this order everywhere the menu is shown. */
   reorderCategories: (ids: string[]) => void;
   /**
@@ -184,7 +186,7 @@ const blankTenant: Tenant = {
 };
 
 const signedOut = {
-  tenantId: "", tenant: blankTenant, users: [], clients: [], categories: [], items: [], packages: [], enquiries: [], quotations: [], orders: [], branches: [], branchesEnabled: false, myBranch: "", servicesReady: false, packageExtrasReady: false, referralsReady: false, chargesReady: false, subcategoriesReady: false, contactsReady: false, eventTypes: [], eventTypesReady: false, subEventsReady: false, samplePhotos: [], samplePhotosReady: false, mainRateReady: false, dishGuestsReady: false, categoryPricesReady: false, categoryPriceReady: false, packageSuggestionsReady: false, swaminarayanReady: false, assetPhotosReady: false,
+  tenantId: "", tenant: blankTenant, users: [], clients: [], categories: [], items: [], packages: [], enquiries: [], quotations: [], orders: [], branches: [], branchesEnabled: false, myBranch: "", servicesReady: false, packageExtrasReady: false, referralsReady: false, chargesReady: false, subcategoriesReady: false, contactsReady: false, eventTypes: [], eventTypesReady: false, subEventsReady: false, samplePhotos: [], samplePhotosReady: false, mainRateReady: false, dishGuestsReady: false, categoryPricesReady: false, categoryPriceReady: false, packageSuggestionsReady: false, swaminarayanReady: false, assetPhotosReady: false, alsoInReady: false,
   currentUserId: "", myRole: "owner" as Role, viewAs: undefined, signedIn: false, setupDone: false,
 };
 
@@ -489,7 +491,8 @@ export const useStore = create<Store>()(
           categories: st.categories.filter((c) => c.id !== id).map((c) => (c.parentId === id ? { ...c, parentId } : c)),
           items: st.items
             .filter((i) => !deleted.includes(i.id))
-            .map((i) => (i.categoryId !== id ? i : dishes === "move" ? { ...i, categoryId: moveTo! } : { ...i, categoryId: keepIn!, active: false })),
+            .map((i) => (i.categoryId !== id ? i : dishes === "move" ? { ...i, categoryId: moveTo! } : { ...i, categoryId: keepIn!, active: false }))
+            .map((i) => (i.alsoIn?.some((a) => a.categoryId === id) ? { ...i, alsoIn: i.alsoIn.filter((a) => a.categoryId !== id) } : i)),
           packages: st.packages.map((p) => ({ ...p, rules: p.rules.filter((r) => r.categoryId !== id), fixedItemIds: p.fixedItemIds.filter((d) => !deleted.includes(d)) })),
         }));
         // The owner's food types stop listing it too (only the owner can change account settings).

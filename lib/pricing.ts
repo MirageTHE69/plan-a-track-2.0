@@ -1,4 +1,4 @@
-import { lineage, pricedAtBooking, pricedBy, rootOf } from "./categories";
+import { lineage, placeItems, pricedAtBooking, pricedBy, rootOf } from "./categories";
 import type { Discount, EventCharge, EventFunction, ExtraCharge, MenuItem, MenuPackage, Tenant } from "./types";
 
 /** One charge line's amount, kept to the paisa. */
@@ -67,7 +67,8 @@ export function slabPct(pax: number, slabs: Tenant["slabs"]) {
  * price takes it: "each" is that price per dish; a set ("2 for ₹130") is charged per set of dishes picked from that
  * category on the event (1 or 2 pizzas ₹130, 3 or 4 ₹260), shared across them. Main course dishes are priced at booking.
  */
-export function menuPrices(fn: Pick<EventFunction, "itemIds">, items: MenuItem[]) {
+export function menuPrices(fn: Pick<EventFunction, "itemIds" | "itemCats">, all: MenuItem[]) {
+  const items = placeItems(fn, all);
   const out = new Map<string, number>();
   const sets = new Map<string, { cat: { price?: number; priceSet?: number }; ids: string[] }>();
   for (const id of new Set(fn.itemIds)) {
@@ -89,17 +90,19 @@ export function menuPrices(fn: Pick<EventFunction, "itemIds">, items: MenuItem[]
 }
 
 /** A dish's price on this event: the price typed for the booking, else its menu price as above. */
-export const eventPrice = (fn: Pick<EventFunction, "itemIds" | "itemPrices">, items: MenuItem[]) => {
+export const eventPrice = (fn: Pick<EventFunction, "itemIds" | "itemPrices" | "itemCats">, items: MenuItem[]) => {
   const menu = menuPrices(fn, items);
   return (i: Pick<MenuItem, "id" | "price">) => fn.itemPrices?.[i.id] ?? menu.get(i.id) ?? i.price;
 };
 
 export function priceFunction(
-  fn: Pick<EventFunction, "pax" | "packageId" | "itemIds" | "itemPrices" | "charges" | "mainRate" | "packagePrice" | "categoryPrices">,
-  items: MenuItem[],
+  fn: Pick<EventFunction, "pax" | "packageId" | "itemIds" | "itemPrices" | "charges" | "mainRate" | "packagePrice" | "categoryPrices" | "itemCats">,
+  all: MenuItem[],
   packages: MenuPackage[],
   slabs: Tenant["slabs"],
 ): FunctionPrice {
+  // Each dish sits where it was picked: a shared dish takes that category's place and price.
+  const items = placeItems(fn, all);
   // A price changed on this quotation or order wins over the menu price. Main course dishes have no menu price;
   // built dish by dish they are paid for by the main course rate (the sum of their typed prices, or typed whole).
   const menu = menuPrices(fn, items);

@@ -1,4 +1,4 @@
-import { byName, isWithin, lineage, roots } from "./categories";
+import { byName, isWithin, lineage, placeItems, roots } from "./categories";
 import { additionLine } from "./packages";
 import { sessionLabel } from "./services";
 import { swaminarayanText } from "./services";
@@ -140,7 +140,7 @@ export function letterheadBooking(o: {
   const fns = [...o.functions].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const meal = (f: EventFunction) => o.foodTypes.find((t) => t.id === f.foodTypeId)?.name || f.name || "Event";
   const events: LhEvent[] = fns.map((f) => {
-    const picked = f.itemIds.map((id) => o.items.find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
+    const picked = f.itemIds.map((id) => placeItems(f, o.items).find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
     const rows: LhRow[] = [];
     const children = (id: string) => o.categories.filter((c) => c.parentId === id).sort(byName);
     // One row: its dishes straight in the category first, then each category under it as an italic sub-heading.

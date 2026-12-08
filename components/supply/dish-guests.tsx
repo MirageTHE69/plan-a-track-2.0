@@ -8,7 +8,7 @@ import { DishImage } from "@/components/shared/dish";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardTitle } from "@/components/ui/primitives";
-import { isWithin, roots } from "@/lib/categories";
+import { isWithin, placeItems, roots } from "@/lib/categories";
 import { swaminarayanText } from "@/lib/services";
 import { useStore } from "@/lib/store";
 import { dishGuests } from "@/lib/supply";
@@ -54,7 +54,7 @@ export function DishGuests({ order, fn, readOnly, action }: { order: Order; fn: 
       {!ready && <p className="mx-4 rounded-lg bg-warning/10 p-2 text-xs text-warning md:mx-5">Run the 0024 database update to set kitchen guests per dish.</p>}
       <div className="grid gap-x-6 gap-y-5 p-4 sm:grid-cols-2 md:px-5 lg:grid-cols-3">
         {roots(categories).map((c) => {
-          const picked = fn.itemIds.map((i) => items.find((x) => x.id === i)).filter((i): i is MenuItem => !!i && isWithin(i.categoryId, c.id));
+          const picked = fn.itemIds.map((i) => placeItems(fn, items).find((x) => x.id === i)).filter((i): i is MenuItem => !!i && isWithin(i.categoryId, c.id));
           if (!picked.length) return null;
           const applyAll = () => {
             const n = digits(bulk[c.id] ?? "");

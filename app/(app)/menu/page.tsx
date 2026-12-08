@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Chip, Skeleton, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { Modal } from "@/components/ui/sheet";
-import { isWithin, pricedAtBooking, treeOrder } from "@/lib/categories";
+import { inCategory, pricedAtBooking, treeOrder } from "@/lib/categories";
 import { categoryIcon } from "@/lib/icons";
 import { offered, packageLines } from "@/lib/packages";
 import { marginTone } from "@/lib/pricing";
@@ -51,7 +51,7 @@ function Menu() {
   const [pct, setPct] = React.useState("5");
 
   const listed = items
-    .filter((i) => category === "all" || isWithin(i.categoryId, category))
+    .filter((i) => category === "all" || inCategory(i, category))
     .filter((i) => !query.trim() || i.name.toLowerCase().includes(query.trim().toLowerCase()) || i.nameLocal.includes(query.trim()))
     .filter((i) => !noPhoto || !i.photo)
     .filter((i) => !offOnly || !i.active);
@@ -88,7 +88,7 @@ function Menu() {
                 return (
                   <button key={c.id} type="button" onClick={() => setCategory(c.id)} aria-pressed={category === c.id} style={{ paddingLeft: 10 + depth * 18 }} className={cn("flex w-full items-center gap-3 rounded-lg pr-2.5 text-left font-medium transition-colors duration-150", depth ? "h-8 text-xs" : "h-10 text-sm", category === c.id ? "bg-primary-soft text-primary" : "text-text-muted hover:bg-surface-muted hover:text-text")}>
                     {depth ? <span className="size-1.5 shrink-0 rounded-full bg-current opacity-50" /> : <Icon className="size-5 shrink-0" strokeWidth={1.75} />}<span className="flex-1 truncate">{c.name}</span>
-                    <span className="tnum text-xs">{c.id === "all" ? items.length : items.filter((i) => isWithin(i.categoryId, c.id)).length}</span>
+                    <span className="tnum text-xs">{c.id === "all" ? items.length : items.filter((i) => inCategory(i, c.id)).length}</span>
                   </button>
                 );
               })}

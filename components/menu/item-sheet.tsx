@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Plus, Trash2, Upload } from "lucide-react";
+import { Camera, Plus, Trash2, Upload, X } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/shared/badges";
@@ -11,7 +11,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/primitives";
 import { Sheet } from "@/components/ui/sheet";
 import { marginTone } from "@/lib/pricing";
-import { categoryPriceText, pricedAtBooking, pricedBy, treeOrder } from "@/lib/categories";
+import { categoryPriceText, fullPath, pricedAtBooking, pricedBy, treeOrder } from "@/lib/categories";
 import { CategoryPicker } from "./category-picker";
 import { useFoodTypes } from "@/lib/services";
 import { AgencyFields, RecipeEditor } from "@/components/supply/recipe";
@@ -66,6 +66,7 @@ function ItemSheetForm({ open, onOpenChange, item, categoryId }: ItemSheetProps)
   const file = React.useRef<HTMLInputElement>(null);
   const camera = React.useRef<HTMLInputElement>(null);
 
+  const alsoReady = useStore((s) => s.alsoInReady);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
   const margin = form.price ? ((form.price - form.cost) / form.price) * 100 : 0;
   const atBooking = !!form.categoryId && pricedAtBooking(form.categoryId);
@@ -160,7 +161,8 @@ function ItemSheetForm({ open, onOpenChange, item, categoryId }: ItemSheetProps)
         <div className="grid grid-cols-2 gap-3">
           <Field label="Dish name" error={touched ? errors.name : ""} className="col-span-2"><Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Paneer Tikka" /></Field>
           <Field label="Name in Gujarati or Hindi" className="col-span-2"><Input value={form.nameLocal} onChange={(e) => set("nameLocal", e.target.value)} placeholder="પનીર ટિક્કા" /></Field>
-          <CategoryPicker value={form.categoryId} onChange={(id) => set("categoryId", id)} canAdd />
+          <CategoryPicker value={form.categoryId} onChange={(id) => setForm((f) => ({ ...f, categoryId: id, alsoIn: f.alsoIn?.filter((a) => a.categoryId !== id) }))} canAdd />
+          {alsoReady && <AlsoIn value={form.alsoIn ?? []} home={form.categoryId} price={form.price} onChange={(alsoIn) => set("alsoIn", alsoIn.length ? alsoIn : undefined)} />}
           <Field label="Food type">
             <Select value={form.diet} onChange={(e) => set("diet", e.target.value as MenuItem["diet"])}><option value="veg">Veg</option><option value="jain">Jain / Swaminarayan</option><option value="nonveg">Non-veg</option></Select>
           </Field>
@@ -314,5 +316,43 @@ function PackageSheetForm({ open, onOpenChange, pkg }: PackageSheetProps) {
         </div>
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Other categories the dish is also shown in (Methi na Gota: home Snacks, also in Farshan and Rajkoti Bhajiya). It stays
+ * one dish with one recipe and photo; each extra category can have its own price, or use the dish's price.
+ */
+function AlsoIn({ value, home, price, onChange }: { value: NonNullable<MenuItem["alsoIn"]>; home: string; price: number; onChange: (v: NonNullable<MenuItem["alsoIn"]>) => void }) {
+  const categories = useStore((s) => s.categories);
+  const [adding, setAdding] = React.useState("");
+  const options = treeOrder(categories).filter((x) => x.c.id !== home && !value.some((a) => a.categoryId === x.c.id));
+  return (
+    <div className="col-span-2 rounded-xl border bg-surface-muted/40 p-3">
+      <p className="text-sm font-medium">Also shown in</p>
+      <p className="text-xs text-text-muted">The same dish under more categories, for other meals or counters. One dish, one recipe and photo; a booking prints it under the category it was picked from.</p>
+      {value.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {value.map((a) => (
+            <li key={a.categoryId} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm" data-no-title-case>{fullPath(a.categoryId) || "Removed category"}</span>
+              {pricedAtBooking(a.categoryId) ? <span className="text-xs text-text-muted">Main course: priced at booking</span> : (
+                <span className="flex items-center gap-1 text-xs text-text-muted">
+                  <MoneyInput label={`Price in ${fullPath(a.categoryId)}`} value={a.price ?? 0} onChange={(v) => onChange(value.map((x) => (x.categoryId === a.categoryId ? { categoryId: x.categoryId, ...(v > 0 ? { price: v } : {}) } : x)))} className="w-28" placeholder={String(price || 0)} />
+                  {a.price === undefined ? "same price" : "own price"}
+                </span>
+              )}
+              <Button variant="ghost" size="icon" aria-label={`Remove from ${fullPath(a.categoryId)}`} onClick={() => onChange(value.filter((x) => x.categoryId !== a.categoryId))}><X strokeWidth={1.75} /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2">
+        <Select aria-label="Add another category" value={adding} onChange={(e) => { const id = e.target.value; if (id) { onChange([...value, { categoryId: id }]); setAdding(""); } }}>
+          <option value="">+ Add a category</option>
+          {options.map((x) => <option key={x.c.id} value={x.c.id}>{fullPath(x.c.id)}</option>)}
+        </Select>
+      </div>
+    </div>
   );
 }

@@ -16,7 +16,7 @@ import { cn, fmtDate, initials, money, whatsappLink } from "@/lib/utils";
 // Data comes from the public_catalogue and public_event_menu database functions in 0008.
 
 export interface PublicTenant { name: string; tagline: string; city?: string; phone: string; logo?: string; brand: string; prices?: boolean }
-export interface PublicItem { id: string; category: string; name: string; local: string; diet: Diet; description: string; photo?: string; bestseller?: boolean; unit?: string; price?: number; note?: string }
+export interface PublicItem { id: string; category: string; name: string; local: string; diet: Diet; description: string; photo?: string; bestseller?: boolean; unit?: string; price?: number; note?: string; also?: string[] }
 export interface PublicCategory { id: string; name: string; sort?: number; parent?: string | null }
 /** A package as the public sees it; courses, extra lines and suggested dishes come with 0029 */
 export interface PublicPackage { id?: string; name: string; description: string; minPax: number; price?: number; choices?: { category: string; choose: number }[]; additions?: { name: string; count: number }[]; suggested?: string[] }
@@ -106,7 +106,8 @@ export function DishGrid({ categories: all, items: dishes, showPrice }: { catego
     return c?.id ?? id;
   };
   const categories = all.filter((c) => !c.parent || !all.some((x) => x.id === c.parent));
-  const items = dishes.map((i) => ({ ...i, category: topOf(i.category) }));
+  // A dish in several categories shows under each of them (0031 sends the others as "also").
+  const items = dishes.flatMap((i) => [...new Set([i.category, ...(i.also ?? [])].map(topOf))].map((category) => ({ ...i, category })));
   const [cat, setCat] = React.useState("all");
   const [q, setQ] = React.useState("");
   const [diet, setDiet] = React.useState<"all" | "veg" | "jain">("all");

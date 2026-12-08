@@ -10,6 +10,7 @@ import { menuPrices, priceFunction, type QuoteTotals } from "@/lib/pricing";
 import { referrerOf, useStore } from "@/lib/store";
 import type { Discount, EventFunction, QuoteDraft, ReferralSettings } from "@/lib/types";
 import { money, num } from "@/lib/utils";
+import { placeItems } from "@/lib/categories";
 
 /**
  * One editable per-plate price; saved when the field loses focus, so an order logs one change, not one per key.
@@ -60,7 +61,7 @@ export function ExtraDishes({ functions, onPrice, readOnly, title = "Extra dishe
           <p className="text-xs font-medium uppercase tracking-wide text-text-muted">{f.name} · {pkg!.name} package</p>
           <ul className="divide-y">
             {ids.map((id) => {
-              const item = items.find((i) => i.id === id)!;
+              const item = placeItems(f, items).find((i) => i.id === id)!;
               const menu = menuPrices(f, items).get(id) ?? item.price;
               return <PriceRow key={`${id}-${f.itemPrices?.[id] ?? menu}`} name={item.name} sub={`${categories.find((c) => c.id === item.categoryId)?.name ?? ""}, beyond the package`} menuPrice={menu} price={f.itemPrices?.[id] ?? menu} pax={f.pax} onSave={(p) => onPrice(f.id, id, p)} readOnly={readOnly} />;
             })}

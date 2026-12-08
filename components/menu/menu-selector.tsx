@@ -11,7 +11,7 @@ import { Field, Select, Textarea } from "@/components/ui/input";
 import { Chip, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/primitives";
 import { Sheet } from "@/components/ui/sheet";
 import { useAccess } from "@/lib/access";
-import { isWithin, rootOf, roots, subPath, treeOrder } from "@/lib/categories";
+import { homesOf, inCategory, isWithin, offered, placeItems, rootOf, roots, subPath, treeOrder } from "@/lib/categories";
 import { categoryIcon } from "@/lib/icons";
 import { additionLine } from "@/lib/packages";
 import { marginTone, priceFunction, priceQuote } from "@/lib/pricing";
@@ -111,7 +111,15 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
     return () => ro.disconnect();
     // The bar shows once a food type is picked.
   }, [needsFoodType]);
-  const toggle = (id: string) => patch({ itemIds: fn.itemIds.includes(id) ? fn.itemIds.filter((x) => x !== id) : [...fn.itemIds, id] });
+  // A dish in several categories remembers the one it was picked from, so it prints and is priced there.
+  const toggle = (id: string, at?: string) => {
+    const on = fn.itemIds.includes(id);
+    const home = allItems.find((i) => i.id === id)?.categoryId;
+    const itemCats = { ...fn.itemCats };
+    if (on || !at || at === home) delete itemCats[id];
+    else itemCats[id] = at;
+    patch({ itemIds: on ? fn.itemIds.filter((x) => x !== id) : [...fn.itemIds, id], itemCats: Object.keys(itemCats).length ? itemCats : undefined });
+  };
   const choosePackage = (packageId?: string) => {
     const next = packages.find((p) => p.id === packageId);
     // A price typed for the old package does not carry over to another one.
@@ -151,19 +159,30 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
   // One section per top-level category, in the menu's own order, holding the dishes in it and in its
   // sub-categories that pass the filters. The food type's categories, plus any the package asks for or a
   // picked dish sits in, so nothing chosen is hidden.
+  // Food types can tick a category at any level (Gala Dinner: Main course › Farshan), so the list is of categories,
+  // and a category is offered when it sits under or above one of them.
+  const placed = React.useMemo(() => placeItems(fn, allItems), [fn, allItems]);
   const allowed = React.useMemo(() => {
     if (!foodType || showAll) return null;
-    const ids = new Set(foodType.categoryIds.map(rootOf));
-    for (const r of pkg?.rules ?? []) ids.add(rootOf(r.categoryId));
-    for (const i of allItems) if (fn.itemIds.includes(i.id)) ids.add(rootOf(i.categoryId));
+    const ids = [...foodType.categoryIds, ...(pkg?.rules ?? []).map((r) => r.categoryId)];
+    for (const i of placed) if (fn.itemIds.includes(i.id)) ids.push(i.categoryId);
     return ids;
-  }, [foodType, showAll, pkg, allItems, fn.itemIds]);
+  }, [foodType, showAll, pkg, placed, fn.itemIds]);
   const tops = React.useMemo(() => roots(categories), [categories]);
+  // A dish shows in every section it is in, as it sits there: in that branch's category, at that category's price.
+  const inSection = React.useCallback((i: MenuItem, sectionId: string): MenuItem | null => {
+    const picked = fn.itemCats?.[i.id];
+    const at = (picked && isWithin(picked, sectionId) ? picked : undefined) ?? homesOf(i).find((id) => isWithin(id, sectionId) && (!allowed || offered(allowed, id)));
+    if (!at) return null;
+    if (at === i.categoryId) return i;
+    const also = i.alsoIn?.find((a) => a.categoryId === at);
+    return { ...i, categoryId: at, price: also?.price ?? i.price };
+  }, [fn.itemCats, allowed]);
   const grouped = React.useMemo(
-    () => (needsFoodType ? [] : tops.filter((c) => !allowed || allowed.has(c.id)).map((c) => ({ c, dishes: visible.filter((i) => isWithin(i.categoryId, c.id)) })).filter((g) => g.dishes.length)),
-    [tops, visible, allowed, needsFoodType],
+    () => (needsFoodType ? [] : tops.filter((c) => !allowed || offered(allowed, c.id)).map((c) => ({ c, dishes: visible.filter((i) => inCategory(i, c.id)).map((i) => inSection(i, c.id)).filter((i): i is MenuItem => !!i) })).filter((g) => g.dishes.length)),
+    [tops, visible, allowed, needsFoodType, inSection],
   );
-  const hiddenCategories = allowed ? tops.filter((c) => !allowed.has(c.id)).length : 0;
+  const hiddenCategories = allowed ? tops.filter((c) => !offered(allowed, c.id)).length : 0;
   const tree = React.useMemo(() => treeOrder(categories), [categories]);
   const beforeRow = !filtering && !needsFoodType ? allItems.filter((i) => clientBefore.has(i.id) && i.active).slice(0, 10) : [];
 
@@ -199,7 +218,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
   }, [query]);
 
   const ruleFor = (categoryId: string) => price.rules.find((r) => r.categoryId === categoryId);
-  const countIn = (categoryId: string) => allItems.filter((i) => isWithin(i.categoryId, categoryId) && selected.has(i.id)).length;
+  const countIn = (categoryId: string) => placed.filter((i) => isWithin(i.categoryId, categoryId) && selected.has(i.id)).length;
 
   const warnings: string[] = [];
   if (pkg && fn.pax < pkg.minPax) warnings.push(`${pkg.name} needs at least ${pkg.minPax} guests.`);
@@ -246,7 +265,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
       <div className="p-4">
         {fn.itemIds.length === 0 && <p className="py-8 text-center text-sm text-text-muted">Tap a dish to add it to the plate.</p>}
         {tops.map((c) => {
-          const picked = fn.itemIds.map((id) => allItems.find((i) => i.id === id)).filter((i): i is MenuItem => !!i && isWithin(i.categoryId, c.id));
+          const picked = fn.itemIds.map((id) => placed.find((i) => i.id === id)).filter((i): i is MenuItem => !!i && isWithin(i.categoryId, c.id));
           if (picked.length === 0) return null;
           return (
             <div key={c.id} className="mb-3">
@@ -301,7 +320,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
   const dishGrid = (dishes: MenuItem[]) =>
     view === "grid" ? (
       <div className={cn("grid gap-3", booking ? "grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]" : "grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]")}>
-        {dishes.map((i) => <DishCard key={i.id} item={i} selected={selected.has(i.id)} hideInternal={booking} large={booking} onToggle={() => toggle(i.id)} onOpen={() => setDetail(i)} />)}
+        {dishes.map((i) => <DishCard key={i.id} item={i} selected={selected.has(i.id)} hideInternal={booking} large={booking} onToggle={() => toggle(i.id, i.categoryId)} onOpen={() => setDetail(i)} />)}
       </div>
     ) : (
       <ul className="divide-y overflow-hidden rounded-xl border bg-surface">
@@ -312,7 +331,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
               <span className="flex items-center gap-1.5 text-sm font-medium"><VegMark diet={i.diet} /><span className="truncate">{i.name}</span>{i.bestseller && <Star className="size-3.5 shrink-0 fill-accent-gold text-accent-gold" strokeWidth={1.5} />}</span>
               <span className="block truncate text-xs text-text-muted">{i.nameLocal}</span>
             </button>
-            <Button size="icon" variant={selected.has(i.id) ? "secondary" : "ghost"} onClick={() => toggle(i.id)} aria-label={selected.has(i.id) ? `Remove ${i.name}` : `Add ${i.name}`} className={cn(selected.has(i.id) && "border-primary text-primary")}>
+            <Button size="icon" variant={selected.has(i.id) ? "secondary" : "ghost"} onClick={() => toggle(i.id, i.categoryId)} aria-label={selected.has(i.id) ? `Remove ${i.name}` : `Add ${i.name}`} className={cn(selected.has(i.id) && "border-primary text-primary")}>
               {selected.has(i.id) ? <Check strokeWidth={2.5} /> : <Plus strokeWidth={1.75} />}
             </Button>
           </li>
@@ -335,7 +354,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
               <DropdownMenuTrigger asChild><Button variant="ghost" className="shrink-0"><Copy strokeWidth={1.75} />Copy menu from</Button></DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 {functions.filter((f) => f.id !== fn.id).map((f) => (
-                  <DropdownMenuItem key={f.id} onSelect={() => patch({ packageId: f.packageId, packagePrice: f.packagePrice, itemPrices: f.itemPrices && { ...f.itemPrices }, mainRate: f.mainRate, categoryPrices: f.categoryPrices && { ...f.categoryPrices }, swaminarayanPct: f.swaminarayanPct, itemIds: [...f.itemIds] })}>{f.name}<span className="tnum ml-auto text-xs text-text-muted">{f.itemIds.length} dishes</span></DropdownMenuItem>
+                  <DropdownMenuItem key={f.id} onSelect={() => patch({ packageId: f.packageId, packagePrice: f.packagePrice, itemPrices: f.itemPrices && { ...f.itemPrices }, mainRate: f.mainRate, categoryPrices: f.categoryPrices && { ...f.categoryPrices }, swaminarayanPct: f.swaminarayanPct, itemIds: [...f.itemIds], itemCats: f.itemCats && { ...f.itemCats } })}>{f.name}<span className="tnum ml-auto text-xs text-text-muted">{f.itemIds.length} dishes</span></DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -547,7 +566,7 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
             <Field label={`Note for ${fn.name}`} hint="Printed on the event sheet for the kitchen.">
               <Textarea value={fn.itemNotes?.[detail.id] ?? ""} onChange={(e) => patch({ itemNotes: { ...fn.itemNotes, [detail.id]: e.target.value } })} placeholder="Less spicy, serve in kulhad, Jain version on the side" />
             </Field>
-            <Button size="lg" className="w-full" variant={selected.has(detail.id) ? "secondary" : "primary"} onClick={() => { toggle(detail.id); setDetail(null); }}>
+            <Button size="lg" className="w-full" variant={selected.has(detail.id) ? "secondary" : "primary"} onClick={() => { toggle(detail.id, detail.categoryId); setDetail(null); }}>
               {selected.has(detail.id) ? "Remove from plate" : "Add to plate"}
             </Button>
           </div>

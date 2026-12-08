@@ -1,4 +1,4 @@
-import type { MenuCategory } from "./types";
+import type { EventFunction, MenuCategory, MenuItem } from "./types";
 
 // Menu categories form a tree: Main course > Sabji > Paneer sabji. The list is kept in tree order (each
 // category followed by everything under it), and sort_order follows that order. Screens group dishes by
@@ -83,3 +83,33 @@ export const fullPath = (id: string) => lineage(id).reverse().map((x) => byId.ge
 
 /** A category and everything under it. */
 export const branch = (list: MenuCategory[], id: string) => list.filter((c) => isWithin(c.id, id));
+
+/* ---------- one dish in many categories ---------- */
+
+/** Every category a dish is in: its home category first, then those it is also shown in. */
+export const homesOf = (i: Pick<MenuItem, "categoryId" | "alsoIn">) => [i.categoryId, ...(i.alsoIn ?? []).map((a) => a.categoryId).filter((id) => id !== i.categoryId && byId.has(id))];
+
+/** True when the dish is in this category or under it, through any of its categories. */
+export const inCategory = (i: Pick<MenuItem, "categoryId" | "alsoIn">, categoryId: string) => homesOf(i).some((id) => isWithin(id, categoryId));
+
+/** The dish's category inside a given branch (the first of its categories under it), or its home category. */
+export const homeIn = (i: Pick<MenuItem, "categoryId" | "alsoIn">, branchId?: string) => (branchId && homesOf(i).find((id) => isWithin(id, branchId))) || i.categoryId;
+
+/**
+ * The dish as it sits on an event: in the category it was picked from, at that category's own price when one is set.
+ * Pricing, packages and documents work on these, so a shared dish behaves as if it lived where it was picked.
+ */
+export function placeItems<T extends MenuItem>(fn: Pick<EventFunction, "itemCats"> | undefined, items: T[]): T[] {
+  const picked = fn?.itemCats;
+  if (!picked || !Object.keys(picked).length) return items;
+  return items.map((i) => {
+    const at = picked[i.id];
+    if (!at || at === i.categoryId) return i;
+    const also = i.alsoIn?.find((a) => a.categoryId === at);
+    if (!also || !byId.has(at)) return i;
+    return { ...i, categoryId: at, price: also.price ?? i.price };
+  });
+}
+
+/** True when a food type offers this category: it was ticked, or sits under or above a ticked one. */
+export const offered = (ticked: string[], categoryId: string) => ticked.some((t) => isWithin(categoryId, t) || isWithin(t, categoryId));

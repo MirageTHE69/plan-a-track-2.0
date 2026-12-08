@@ -38,7 +38,7 @@ function check<T>(res: { data: T; error: { message: string } | null }, what: str
  * package additions and archiving; referrals once 0014 has added referral codes, raw material changes and
  * per-quotation dish prices; subcategories once 0015 has added parent categories; contacts once 0016 has
  * added the client's second phone and the coordinator. */
-export const schema = { coordinator: false, supply: false, services: false, packageExtras: false, referrals: false, subcategories: false, contacts: false, charges: false, mainRate: false, subEvents: false, dishGuests: false, categoryPrices: false, recipeBook: false, vendorItems: false, categoryPrice: false, estimates: false, packageSuggestions: false, swaminarayan: false, assetPhotos: false };
+export const schema = { coordinator: false, supply: false, services: false, packageExtras: false, referrals: false, subcategories: false, contacts: false, charges: false, mainRate: false, subEvents: false, dishGuests: false, categoryPrices: false, recipeBook: false, vendorItems: false, categoryPrice: false, estimates: false, packageSuggestions: false, swaminarayan: false, assetPhotos: false, alsoIn: false };
 
 export async function probeSupply(sb: SB) {
   schema.supply = !(await sb.from("ingredients").select("id").limit(1)).error;
@@ -162,6 +162,7 @@ export const itemRow = (i: MenuItem): Row => ({
   seasonal: i.seasonal,
   bestseller: i.bestseller,
   ...(schema.supply ? { recipe_base: i.recipeBase, buffer_pct: i.bufferPct, agency_id: i.agencyId ?? null, agency_rate: i.agencyRate } : {}),
+  ...(schema.alsoIn ? { also_in: (i.alsoIn ?? []).map((a) => ({ categoryId: a.categoryId, price: a.price ?? null })) } : {}),
 });
 
 export const packageRow = (p: MenuPackage): Row => ({
@@ -262,7 +263,7 @@ async function insertFunctions(sb: SB, parent: { quotation_id?: string; order_id
     "Saving functions",
   );
   const items = functions.flatMap((f) =>
-    [...new Set(f.itemIds)].map((itemId, i) => tenanted({ function_id: f.id, item_id: itemId, note: f.itemNotes?.[itemId] ?? "", sort_order: i, ...(schema.referrals ? { price_override: f.itemPrices?.[itemId] ?? null } : {}), ...(schema.dishGuests ? { prep_pax: f.itemPax?.[itemId] ?? null } : {}) }, tenantId)),
+    [...new Set(f.itemIds)].map((itemId, i) => tenanted({ function_id: f.id, item_id: itemId, note: f.itemNotes?.[itemId] ?? "", sort_order: i, ...(schema.referrals ? { price_override: f.itemPrices?.[itemId] ?? null } : {}), ...(schema.dishGuests ? { prep_pax: f.itemPax?.[itemId] ?? null } : {}), ...(schema.alsoIn ? { category_id: f.itemCats?.[itemId] ?? null } : {}) }, tenantId)),
   );
   if (items.length) check(await sb.from("function_items").insert(items), "Saving the menu");
 }
@@ -347,6 +348,8 @@ export interface Loaded {
   /** False until 0030 has added the Swaminarayan food share and cutlery photos */
   swaminarayanReady: boolean;
   assetPhotosReady: boolean;
+  /** False until 0031: a dish in several categories */
+  alsoInReady: boolean;
   /** The branch this person is tied to, if the owner assigned one */
   myBranch: string;
 }
@@ -370,6 +373,8 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
   // Swaminarayan food share per event and cutlery item photos (0030)
   schema.swaminarayan = !(await sb.from("event_functions").select("swaminarayan_pct").limit(1)).error;
   schema.assetPhotos = !(await sb.from("assets").select("photo_path").limit(1)).error;
+  // One dish in many categories, and the category each event dish was picked from (0031)
+  schema.alsoIn = !(await sb.from("menu_items").select("also_in").limit(1)).error && !(await sb.from("function_items").select("category_id").limit(1)).error;
   schema.dishGuests = !(await sb.from("function_items").select("prep_pax").limit(1)).error && !(await sb.from("event_functions").select("package_price").limit(1)).error;
   // Asked of the database, not read off a loaded client, so an account with no clients yet still saves them.
   clientDates = !(await sb.from("clients").select("birthday").limit(1)).error;
@@ -420,7 +425,8 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
         const notes = Object.fromEntries(picked.filter((p) => p.note).map((p) => [p.item_id, p.note]));
         const prices = Object.fromEntries(picked.filter((p) => p.price_override !== null && p.price_override !== undefined).map((p) => [p.item_id, Number(p.price_override)]));
         const prep = Object.fromEntries(picked.filter((p) => p.prep_pax !== null && p.prep_pax !== undefined).map((p) => [p.item_id, Number(p.prep_pax)]));
-        return { id: f.id, name: f.name, date: day(f.event_date), time: String(f.serving_time).slice(0, 5), endTime: f.end_time ? String(f.end_time).slice(0, 5) : undefined, session: f.session ?? undefined, foodTypeId: f.food_type_id ?? undefined, venue: f.venue, pax: f.pax, packageId: f.package_id ?? undefined, itemIds: picked.map((p) => p.item_id), itemNotes: Object.keys(notes).length ? notes : undefined, itemPrices: Object.keys(prices).length ? prices : undefined, charges: Array.isArray(f.charges) && f.charges.length ? f.charges : undefined, mainRate: f.main_rate === null || f.main_rate === undefined ? undefined : Number(f.main_rate), itemPax: Object.keys(prep).length ? prep : undefined, packagePrice: f.package_price === null || f.package_price === undefined ? undefined : Number(f.package_price), categoryPrices: f.category_prices && typeof f.category_prices === "object" && Object.keys(f.category_prices).length ? Object.fromEntries(Object.entries(f.category_prices).map(([k, v]) => [k, Number(v)])) : undefined, swaminarayanPct: Number(f.swaminarayan_pct) > 0 ? Number(f.swaminarayan_pct) : undefined };
+        const placed = Object.fromEntries(picked.filter((p) => p.category_id).map((p) => [p.item_id, p.category_id]));
+        return { id: f.id, name: f.name, date: day(f.event_date), time: String(f.serving_time).slice(0, 5), endTime: f.end_time ? String(f.end_time).slice(0, 5) : undefined, session: f.session ?? undefined, foodTypeId: f.food_type_id ?? undefined, venue: f.venue, pax: f.pax, packageId: f.package_id ?? undefined, itemIds: picked.map((p) => p.item_id), itemNotes: Object.keys(notes).length ? notes : undefined, itemPrices: Object.keys(prices).length ? prices : undefined, charges: Array.isArray(f.charges) && f.charges.length ? f.charges : undefined, mainRate: f.main_rate === null || f.main_rate === undefined ? undefined : Number(f.main_rate), itemPax: Object.keys(prep).length ? prep : undefined, packagePrice: f.package_price === null || f.package_price === undefined ? undefined : Number(f.package_price), categoryPrices: f.category_prices && typeof f.category_prices === "object" && Object.keys(f.category_prices).length ? Object.fromEntries(Object.entries(f.category_prices).map(([k, v]) => [k, Number(v)])) : undefined, swaminarayanPct: Number(f.swaminarayan_pct) > 0 ? Number(f.swaminarayan_pct) : undefined, itemCats: Object.keys(placed).length ? placed : undefined };
       });
   const extraRows = rowsOf(extras, "Loading extra charges");
   const extrasOf = (key: "quotation_id" | "order_id", id: string): ExtraCharge[] => extraRows.filter((e) => e[key] === id).map((e) => ({ id: e.id, label: e.label, amount: Number(e.amount) }));
@@ -463,6 +469,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
       bufferPct: Number(i.buffer_pct ?? 5),
       agencyId: i.agency_id ?? undefined,
       agencyRate: Number(i.agency_rate ?? 0),
+      ...(Array.isArray(i.also_in) && i.also_in.length ? { alsoIn: (i.also_in as { categoryId: string; price: number | null }[]).map((a) => ({ categoryId: a.categoryId, ...(a.price !== null && a.price !== undefined ? { price: Number(a.price) } : {}) })) } : {}),
     })),
     packages: rowsOf(packages, "Loading packages").map((p) => ({
       id: p.id,
@@ -569,6 +576,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
     packageSuggestionsReady: schema.packageSuggestions,
     swaminarayanReady: schema.swaminarayan,
     assetPhotosReady: schema.assetPhotos,
+    alsoInReady: schema.alsoIn,
   };
 }
 

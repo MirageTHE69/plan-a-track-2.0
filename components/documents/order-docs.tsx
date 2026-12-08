@@ -5,7 +5,7 @@ import { DocHeader, DocPayBlock, docStyle, useDocs } from "@/components/document
 import { byDay } from "@/components/sales/event-charges";
 import { docT } from "@/lib/doc-i18n";
 import { chargeAmount, eventPrice, priceFunction, priceQuote } from "@/lib/pricing";
-import { pricedAtBooking } from "@/lib/categories";
+import { placeItems, pricedAtBooking } from "@/lib/categories";
 import { timeRange } from "@/lib/services";
 import { useStore } from "@/lib/store";
 import { outsourceTotals } from "@/lib/supply";
@@ -216,7 +216,7 @@ function EventLines({ f, itemised, lang }: { f: EventFunction; itemised: boolean
   const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? "";
   const pkg = packages.find((x) => x.id === f.packageId);
   const priceOf = eventPrice(f, items);
-  const picked = f.itemIds.map((id) => items.find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
+  const picked = f.itemIds.map((id) => placeItems(f, items).find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
   const plates = picked.filter((i) => i.pricingType === "plate");
   const fixed = picked.filter((i) => i.pricingType !== "plate");
   // The guest-count discount the per-plate price already carries, shown so the itemised lines add up.

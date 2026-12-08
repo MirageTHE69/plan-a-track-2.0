@@ -10,7 +10,7 @@ import { dishName, docT } from "@/lib/doc-i18n";
 import { additionLine } from "@/lib/packages";
 import { swaminarayanText, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
-import { isWithin, roots } from "@/lib/categories";
+import { isWithin, placeItems, roots } from "@/lib/categories";
 import type { Discount, EventFunction, ExtraCharge, Locale, MenuItem } from "@/lib/types";
 import { fmtDate, fmtTime, money, num, rate } from "@/lib/utils";
 
@@ -70,7 +70,7 @@ export function QuoteDocument({ data, variant = "quotation" }: { data: DocumentD
         {data.functions.map((f) => {
           const price = priceFunction(f, items, packages, tenant.slabs);
           const pkg = packages.find((p) => p.id === f.packageId);
-          const picked = f.itemIds.map((id) => items.find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
+          const picked = f.itemIds.map((id) => placeItems(f, items).find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
           return (
             <section key={f.id} className="break-inside-avoid">
               <div className="flex flex-wrap items-end justify-between gap-2 border-b-2 border-brand pb-2">

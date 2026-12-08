@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { useBilling } from "@/lib/billing";
-import { isWithin, pricedAtBooking, roots } from "@/lib/categories";
+import { isWithin, placeItems, pricedAtBooking, roots } from "@/lib/categories";
 import { priceFunction, priceQuote } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { useSupply } from "@/lib/supply-store";
@@ -48,7 +48,7 @@ export function ChangeMenu({ order, fn, open, onOpenChange }: { order: Order; fn
   const added = ids.filter((id) => !fn.itemIds.includes(id));
   const removed = fn.itemIds.filter((id) => !ids.includes(id));
   const changed = added.length > 0 || removed.length > 0 || (needsRate && mainRate !== (fn.mainRate ?? 0));
-  const byId = (id: string) => items.find((i) => i.id === id);
+  const byId = (id: string) => placeItems(fn, items).find((i) => i.id === id);
   const picked = ids.map(byId).filter((i): i is MenuItem => !!i);
 
   const q = fold(query);
