@@ -15,7 +15,7 @@ import { useStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { cn, fmtDate, isoDate, localDay } from "@/lib/utils";
 
-interface Parsed { file: string; records: { r: Record<string, string>; errors: string[]; duplicate: boolean; repeat: boolean; update?: Update; where: string }[]; unknown: string[]; sheets: string }
+interface Parsed { file: string; records: { r: Record<string, string>; errors: string[]; duplicate: boolean; repeat: boolean; note?: string; update?: Update; where: string }[]; unknown: string[]; sheets: string }
 
 type SB = ReturnType<typeof supabase>;
 /** What an update looked like before, kept with the upload so Undo can put it back. */
@@ -39,15 +39,22 @@ interface ImportRow { id: string; list: string; file_name: string; row_count: nu
 /** Reads every sheet of an .xlsx, or a .csv, into records keyed by the template's column names. */
 async function readFile(file: File, spec: ListSpec): Promise<Parsed> {
   const table = await readTable(file, spec.columns.map((c) => c.label));
+  spec.reset?.();
   const existing = spec.existing();
-  const seen = new Set<string>();
-  const records = table.rows.map((row, i) => {
-    const r = Object.fromEntries(spec.columns.map((c, j) => [c.label, row[j]]));
+  // First pass: the same record further down is folded into the first one when the list allows it (a dish on
+  // several rows under different categories), otherwise skipped as a repeat.
+  const firsts = new Map<string, Record<string, string>>();
+  const rows = table.rows.map((row, i) => {
+    const r: Record<string, string> = Object.fromEntries(spec.columns.map((c, j) => [c.label, row[j]]));
     const id = spec.identity(r);
-    // The same row twice in the file: the first one counts.
-    const repeat = !!id && seen.has(id);
-    if (id) seen.add(id);
-    const errors = validate(spec, r);
+    const first = id ? firsts.get(id) : undefined;
+    if (id && !first) firsts.set(id, r);
+    const note = first && spec.merge ? spec.merge(first, r) : null;
+    return { r, id, repeat: !!first, note: note ?? undefined, where: table.where[i] };
+  });
+  // Second pass, once every row is folded in: checks, and what the sheet changes on records already there.
+  const records = rows.map(({ r, id, repeat, note, where }) => {
+    const errors = repeat ? [] : validate(spec, r);
     let duplicate = repeat;
     let update: Update | undefined;
     // Already in the account: the sheet's values replace what is there (blank cells keep it); nothing new, skipped.
@@ -57,7 +64,7 @@ async function readFile(file: File, spec: ListSpec): Promise<Parsed> {
       else if (u && (u.changes.length || u.replace || u.also?.length)) update = u;
       else duplicate = true;
     }
-    return { r, errors, duplicate, repeat, update, where: table.where[i] };
+    return { r, errors, duplicate, repeat, note, update, where };
   });
   return { file: file.name, records, unknown: table.head.filter((h) => !spec.columns.some((c) => c.label === h)), sheets: sheetSummary(table.sheets) };
 }
@@ -79,6 +86,8 @@ function Import() {
   }, []);
   React.useEffect(loadHistory, [loadHistory]);
 
+  // The menu shows Name, Category, Sub-category and Also in; other lists their first five columns.
+  const shownColumns = list.key === "menu" ? list.columns.filter((c) => ["Name", "Category", "Sub-category", "Also in"].includes(c.label)) : list.columns.slice(0, 5);
   const ok = parsed?.records.filter((x) => !x.errors.length && !x.duplicate && !x.update) ?? [];
   const updates = parsed?.records.filter((x) => !x.errors.length && x.update).map((x) => x.update!) ?? [];
   const pickList = (l: ListSpec) => { setList(l); setParsed(null); setRecipesOpen(false); };
@@ -100,7 +109,9 @@ function Import() {
     const done: Record<string, string[]> = {};
     const applied: Update[] = [];
     try {
-      for (const step of ok.length ? list.build(ok.map((x) => x.r)) : []) {
+      // New categories the upload makes go in before the dishes that use them.
+      const built = ok.length ? list.build(ok.map((x) => x.r)) : [];
+      for (const step of [...(list.prepare?.() ?? []), ...built]) {
         for (const u of step.update ?? []) {
           if (!u.ids.length) continue;
           const { error } = await sb.from(step.table).update(u.values).in("id", u.ids);
@@ -162,7 +173,11 @@ function Import() {
       else {
         // Rows the upload changed get their old values back; rows it added are removed.
         for (const text of [...(imp.ids._updates ?? [])].reverse()) await putBack(sb, JSON.parse(text) as Before);
-        for (const [table, ids] of Object.entries(imp.ids).filter(([k]) => !k.startsWith("_")).reverse()) {
+        // The stored record does not keep the order tables went in (the database sorts its keys), so rows that others
+        // point at (categories, vendors, raw materials, packages) are removed last: dishes go before their category.
+        const parents = ["menu_categories", "vendors", "ingredients", "packages", "clients", "event_types"];
+        const tables = Object.entries(imp.ids).filter(([k]) => !k.startsWith("_")).sort(([a], [b]) => Number(parents.includes(a)) - Number(parents.includes(b)) || parents.indexOf(b) - parents.indexOf(a));
+        for (const [table, ids] of tables) {
           const { error } = await sb.from(table).delete().in("id", ids);
           if (error) throw new Error(/foreign key|violates/i.test(error.message) ? "Some of these records are already used in orders or quotations, so they cannot be removed." : error.message);
         }
@@ -212,7 +227,8 @@ function Import() {
                 {ok.length > 0 && <Badge tone="success">{ok.length} new</Badge>}
                 {parsed.records.some((x) => x.errors.length) && <Badge tone="danger">{parsed.records.filter((x) => x.errors.length).length} with problems</Badge>}
                 {updates.length > 0 && <Badge tone="info">{updates.length} to update</Badge>}
-                {parsed.records.some((x) => x.duplicate && !x.errors.length) && <Badge>{parsed.records.filter((x) => x.duplicate && !x.errors.length).length} unchanged</Badge>}
+                {parsed.records.some((x) => x.note) && <Badge tone="info">{parsed.records.filter((x) => x.note).length} more {parsed.records.filter((x) => x.note).length === 1 ? "category" : "categories"} for dishes above</Badge>}
+                {parsed.records.some((x) => x.duplicate && !x.note && !x.errors.length) && <Badge>{parsed.records.filter((x) => x.duplicate && !x.note && !x.errors.length).length} unchanged</Badge>}
                 <Button variant="primary" className="ml-auto" loading={busy} disabled={!ok.length && !updates.length} onClick={save}><CheckCircle2 strokeWidth={1.75} />{[ok.length ? `Add ${ok.length}` : "", updates.length ? `update ${updates.length}` : ""].filter(Boolean).join(", ").replace(/^u/, "U") || "Import"} {ok.length + updates.length === 1 ? "row" : "rows"}</Button>
               </div>
               {parsed.sheets && <p className="rounded-lg bg-surface-muted p-2 text-sm text-text-muted">{parsed.sheets}</p>}
@@ -220,13 +236,13 @@ function Import() {
               {parsed.unknown.length > 0 && <p className="rounded-lg bg-warning/10 p-2 text-sm text-warning">Columns not in the template are ignored: {parsed.unknown.join(", ")}</p>}
               <div className="max-h-[28rem] overflow-auto rounded-xl border">
                 <table className="tnum w-full min-w-[640px] text-left text-sm">
-                  <thead className="sticky top-0 bg-surface-muted text-xs text-text-muted"><tr><th className="px-3 py-2 font-medium">Row</th>{list.columns.slice(0, 5).map((c) => <th key={c.label} className="py-2 pr-3 font-medium">{c.label}</th>)}<th className="py-2 pr-3 font-medium">Check</th></tr></thead>
+                  <thead className="sticky top-0 bg-surface-muted text-xs text-text-muted"><tr><th className="px-3 py-2 font-medium">Row</th>{shownColumns.map((c) => <th key={c.label} className="py-2 pr-3 font-medium">{c.label}</th>)}<th className="min-w-80 py-2 pr-3 font-medium">Check</th></tr></thead>
                   <tbody className="divide-y">
                     {parsed.records.slice(0, 300).map((x, i) => (
-                      <tr key={i} className={cn(x.errors.length ? "bg-danger/5" : x.update ? "bg-info/5" : x.duplicate ? "text-text-muted" : "")}>
-                        <td className="whitespace-nowrap px-3 py-1.5 text-text-muted">{x.where}</td>
-                        {list.columns.slice(0, 5).map((c) => <td key={c.label} className="max-w-48 truncate py-1.5 pr-3">{x.r[c.label]}</td>)}
-                        <td className="py-1.5 pr-3">{x.errors.length ? <span className="text-danger">{x.errors.join("; ")}</span> : x.update ? <span className="text-info">Update: {x.update.changes.join("; ")}</span> : x.repeat ? "Repeats a row above, skipped" : x.duplicate ? "Already there, nothing changed" : <span className="text-success">New</span>}</td>
+                      <tr key={i} className={cn(x.errors.length ? "bg-danger/5" : x.update ? "bg-info/5" : x.duplicate && !x.note ? "text-text-muted" : "")}>
+                        <td className="whitespace-nowrap px-3 py-1.5 align-top text-text-muted">{x.where}</td>
+                        {shownColumns.map((c) => <td key={c.label} className="max-w-48 truncate py-1.5 pr-3 align-top" title={x.r[c.label]}>{x.r[c.label]}</td>)}
+                        <td className="min-w-80 py-1.5 pr-3 align-top">{x.errors.length ? <span className="text-danger">{x.errors.join("; ")}</span> : x.update ? <span className="block text-info">Update:{x.update.changes.map((ch, j) => <span key={j} className="block pl-2">{ch}</span>)}</span> : x.repeat ? (x.note ? <span className="text-info">{x.note}</span> : "Repeats a row above, skipped") : x.duplicate ? "Already there, nothing changed" : <span className="text-success">New</span>}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -55,6 +55,12 @@ export interface ListSpec {
   diff?: (r: Record<string, string>) => Update | null;
   /** Checks a row against what is already in the account (categories, food types), beyond its own columns */
   check?: (r: Record<string, string>) => string[];
+  /** The same record again further down the sheet: fold it into the first and say how (null: skip it as a repeat) */
+  merge?: (first: Record<string, string>, again: Record<string, string>) => string | null;
+  /** Called before a file is read, to start fresh */
+  reset?: () => void;
+  /** Rows to insert before everything else at save time (categories the upload creates) */
+  prepare?: () => Plan;
   rows: () => Record<string, string | number>[];
 }
 
@@ -185,6 +191,63 @@ const text = (v?: string) => (v && v.trim() ? v.trim() : undefined);
 const pick = (c: Column | undefined, v: string, fallback: string) => (v && c?.options ? (c.options[norm(v)] ?? fallback) : fallback);
 const col = (spec: { columns: Column[] }, label: string) => spec.columns.find((c) => c.label === label);
 
+/*
+ * Menu categories an upload uses, found by path ("Snacks > Fresh fruit juice") or planned when they are new, so a
+ * category is made once however many dishes name it, and before any dish is saved into it.
+ */
+type PlannedCat = { id: string; name: string; parent: string };
+let catPlan: { known: PlannedCat[]; added: Row[] } | null = null;
+function planner() {
+  if (!catPlan) {
+    const s = useStore.getState();
+    catPlan = { known: s.categories.map((c) => ({ id: c.id, name: c.name, parent: c.parentId && s.categories.some((p) => p.id === c.parentId) ? c.parentId : "" })), added: [] };
+  }
+  return catPlan;
+}
+function planCategory(parent: string, name: string) {
+  const plan = planner();
+  const hit = plan.known.find((c) => c.parent === parent && norm(c.name) === norm(name));
+  if (hit) return hit.id;
+  const s = useStore.getState();
+  const id = uid();
+  plan.known.push({ id, name: name.trim(), parent });
+  plan.added.push({ id, name: name.trim(), icon: s.categories.find((c) => c.id === parent)?.icon ?? plan.added.find((c) => c.id === parent)?.icon ?? "Utensils", sort_order: s.categories.length + plan.added.length, ...(schema.subcategories ? { parent_id: parent || null } : {}) });
+  return id;
+}
+/** "Main course" plus "Sabji > Paneer sabji", or one path "Main course > Sabji", to a category id (made if new). */
+function planPath(path: string) {
+  const parts = path.split(/[>›/]/).map((x) => x.trim()).filter(Boolean);
+  let id = "";
+  for (const [i, part] of parts.entries()) if (i === 0 || schema.subcategories) id = planCategory(id, part);
+  return id;
+}
+const pathOfRow = (r: Record<string, string>) => [r.Category, r["Sub-category"]].map((x) => (x ?? "").trim()).filter(Boolean).join(" > ");
+/** "Snacks › Fresh fruit juice", marked when the upload makes it. */
+function plannedLabel(id: string) {
+  const plan = planner();
+  const names: string[] = [];
+  for (let c = plan.known.find((x) => x.id === id); c && names.length < 20; c = plan.known.find((x) => x.id === c!.parent)) names.unshift(c.name);
+  return names.join(" › ") + (plan.added.some((c) => c.id === id) ? " (new category)" : "");
+}
+/**
+ * The other categories a dish is also shown in, from the "Also in" column ("Main course > Farshan; Snacks") and
+ * from the same dish on more rows (kept in "__also" as path|price), each with its own price when it differs.
+ */
+function alsoOf(r: Record<string, string>, home: string, homePrice: number) {
+  const out: { categoryId: string; price: number | null }[] = [];
+  const add = (path: string, price?: number) => {
+    const id = path ? planPath(path) : "";
+    if (!id || id === home || out.some((a) => a.categoryId === id)) return;
+    out.push({ categoryId: id, price: price !== undefined && price > 0 && price !== homePrice ? price : null });
+  };
+  for (const path of splitList(r["Also in"])) add(path);
+  for (const entry of (r.__also ?? "").split("\n").filter(Boolean)) {
+    const [path, price] = entry.split("|");
+    add(path, price ? num(price) : undefined);
+  }
+  return out;
+}
+
 export const lists: ListSpec[] = [
   {
     key: "menu",
@@ -194,6 +257,7 @@ export const lists: ListSpec[] = [
       { label: "Local name", example: "પનીર ટિક્કા" },
       { label: "Category", required: true, example: "Main course" },
       { label: "Sub-category", example: "Sabji > Paneer sabji" },
+      { label: "Also in", example: "Live counter > Barbeque; Snacks" },
       { label: "Diet", example: "Veg", options: diet },
       { label: "Cuisine", example: "Punjabi" },
       { label: "Unit", example: "plate", options: units },
@@ -206,20 +270,20 @@ export const lists: ListSpec[] = [
     ],
     existing: () => new Set(useStore.getState().items.map((i) => norm(i.name))),
     identity: (r) => norm(r.Name),
+    reset: () => { catPlan = null; },
+    // One dish on several rows, each under another category, is one dish shown in all of them (0031).
+    merge(first, again) {
+      if (!schema.alsoIn) return null;
+      const path = pathOfRow(again);
+      if (!path || norm(path) === norm(pathOfRow(first))) return null;
+      first.__also = [first.__also, `${path}|${again.Price ?? ""}`].filter(Boolean).join("\n");
+      return `Same dish as above: also shown in ${path.replace(/\s*>\s*/g, " › ")}`;
+    },
+    // Categories the upload makes, for new dishes and dishes already there alike, go in first.
+    prepare: () => [{ table: "menu_categories", rows: planner().added }],
     build(records) {
       const s = useStore.getState();
-      // Categories by parent and name, so "Main course" and "Sabji > Paneer sabji" find the right ones,
-      // and any that do not exist yet are made, each inside the one before it.
-      const known = s.categories.map((c) => ({ id: c.id, name: c.name, parent: c.parentId && s.categories.some((p) => p.id === c.parentId) ? c.parentId : "" }));
-      const newCats: Row[] = [];
-      const find = (parent: string, name: string) => {
-        const hit = known.find((c) => c.parent === parent && norm(c.name) === norm(name));
-        if (hit) return hit.id;
-        const id = uid();
-        known.push({ id, name: name.trim(), parent });
-        newCats.push({ id, name: name.trim(), icon: s.categories.find((c) => c.id === parent)?.icon ?? "Utensils", sort_order: s.categories.length + newCats.length, ...(schema.subcategories ? { parent_id: parent || null } : {}) });
-        return id;
-      };
+      const find = planCategory;
       // "Main course: Yes" makes the dish's category priced at booking (its dishes need no price); one already in
       // the account is switched over, a new one is made that way.
       const mainCats = new Set<string>();
@@ -228,30 +292,46 @@ export const lists: ListSpec[] = [
         if (schema.mainRate && pick(col(this, "Main course"), r["Main course"], "no") === "yes") mainCats.add(categoryId);
         // Without sub-categories in the database, a sub-category path is ignored and the dish sits in its category.
         if (schema.subcategories) for (const part of (r["Sub-category"] ?? "").split(/[>›/]/).map((x) => x.trim()).filter(Boolean)) categoryId = find(categoryId, part);
+        const alsoIn = schema.alsoIn ? alsoOf(r, categoryId, num(r.Price)).map((a) => ({ categoryId: a.categoryId, ...(a.price !== null ? { price: a.price } : {}) })) : [];
         return itemRow({
+          alsoIn: alsoIn.length ? alsoIn : undefined,
           id: uid(), name: r.Name, nameLocal: r["Local name"] ?? "", categoryId, diet: pick(col(this, "Diet"), r.Diet, "veg") as "veg", cuisine: r.Cuisine ?? "", spice: 1,
           unit: pick(col(this, "Unit"), r.Unit, "plate") as "plate", pricingType: pick(col(this, "Priced"), r.Priced, "plate") as "plate", cost: num(r.Cost), price: num(r.Price),
           photo: r["Photo link"] || undefined, description: r.Description ?? "", active: true, outsourced: false, seasonal: false, bestseller: false, recipeBase: 100, bufferPct: 5, agencyRate: 0,
         });
       });
-      for (const c of newCats) if (mainCats.has(c.id)) c.priced_at_booking = true;
+      for (const c of planner().added) if (mainCats.has(c.id)) c.priced_at_booking = true;
       const switchOver = [...mainCats].filter((id) => s.categories.some((c) => c.id === id && !c.atBooking));
-      return [{ table: "menu_categories", rows: newCats, update: [{ ids: switchOver, values: { priced_at_booking: true } }] }, { table: "menu_items", rows: items }];
+      return [{ table: "menu_categories", rows: [], update: [{ ids: switchOver, values: { priced_at_booking: true } }] }, { table: "menu_items", rows: items }];
     },
     diff(r) {
       const s = useStore.getState();
       const item = s.items.find((i) => norm(i.name) === norm(r.Name));
       if (!item) return null;
       const c = changeSet("menu_items", item.id);
-      // The dish moves only when the sheet names another category; a dish in a sub-category of the one named stays.
-      const root = s.categories.find((x) => !x.parentId && norm(x.name) === norm(r.Category));
+      // A category the menu does not have yet is made with the upload, and shown as new before anything is saved.
+      const named = planPath(pathOfRow(r));
       const subPathText = schema.subcategories ? (r["Sub-category"] ?? "").trim() : "";
-      const sub = root && subPathText ? findCategory(`${root.name} > ${subPathText.replace(/[>›/]/g, ">")}`) : undefined;
-      if (!root || (subPathText && !sub)) {
-        c.u.errors = [`Category "${[r.Category, subPathText].filter(Boolean).join(" > ")}" is not on your menu yet: add it on the Menu page, or upload the dish under a category you have`];
-        return c.u;
+      const sheetAlso = schema.alsoIn ? alsoOf(r, named, cellNum(r.Price) ?? item.price) : [];
+      // The dish stays where it is when the sheet names its category (or, with no sub-category given, one above it)
+      // or lists it among the dish's other categories; otherwise it moves to the category named.
+      const stays = item.categoryId === named || (!subPathText && isWithin(item.categoryId, named)) || sheetAlso.some((a) => a.categoryId === item.categoryId);
+      const home = stays ? item.categoryId : named;
+      c.field("Category", "category_id", item.categoryId, home, plannedLabel);
+      if (schema.alsoIn) {
+        const now = (item.alsoIn ?? []).map((a) => ({ categoryId: a.categoryId, price: a.price ?? null }));
+        const next = [...now];
+        // An upload only adds: a dish that moves to the category named keeps showing where it was.
+        const kept = [...(home !== named ? [named] : []), ...(home !== item.categoryId ? [item.categoryId] : [])].map((categoryId) => ({ categoryId, price: null }));
+        for (const a of [...kept, ...sheetAlso]) {
+          if (a.categoryId === home) continue;
+          const at = next.findIndex((x) => x.categoryId === a.categoryId);
+          if (at < 0) next.push(a);
+          else if (a.price !== null) next[at] = a;
+        }
+        const label = (list: { categoryId: string; price: number | null }[]) => (list.length ? list.map((a) => plannedLabel(a.categoryId) + (a.price !== null ? ` at ${rupees(a.price)}` : "")).join(", ") : "none");
+        c.field("Also shown in", "also_in", now, next.filter((a) => a.categoryId !== home), label);
       }
-      c.field("Category", "category_id", item.categoryId, sub ?? (isWithin(item.categoryId, root.id) ? item.categoryId : root.id), categoryLabel);
       c.field("Local name", "name_local", item.nameLocal, text(r["Local name"]));
       c.field("Diet", "diet", item.diet, r.Diet ? pick(col(this, "Diet"), r.Diet, item.diet) : undefined);
       c.field("Cuisine", "cuisine", item.cuisine, text(r.Cuisine));
