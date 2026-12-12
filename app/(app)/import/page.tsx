@@ -209,7 +209,7 @@ function Import() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><h2 className="font-heading text-lg font-semibold">{list.label}</h2><p className="text-sm text-text-muted">Columns: {list.columns.map((c) => c.label + (c.required ? "*" : "")).join(", ")}</p></div>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => download(`${list.key}-template.csv`, toCsv(list.columns.map((c) => c.label), [list.columns.map((c) => c.example)]))}><FileSpreadsheet strokeWidth={1.75} />Template</Button>
+              <Button onClick={() => download(`${list.key}-template.csv`, toCsv(list.columns.map((c) => c.label), list.examples ? list.examples.map((e) => list.columns.map((c) => e[c.label] ?? "")) : [list.columns.map((c) => c.example)]))}><FileSpreadsheet strokeWidth={1.75} />Template</Button>
               <Button variant="ghost" onClick={() => { const rows = list.rows(); download(`${list.key}-${isoDate(new Date())}.csv`, toCsv(list.columns.map((c) => c.label), rows.map((r) => list.columns.map((c) => r[c.label] ?? "")))); toast.success(`${rows.length} rows exported`); }}><Download strokeWidth={1.75} />Export</Button>
             </div>
           </div>

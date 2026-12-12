@@ -62,6 +62,8 @@ export interface ListSpec {
   /** Rows to insert before everything else at save time (categories the upload creates) */
   prepare?: () => Plan;
   rows: () => Record<string, string | number>[];
+  /** Rows for the downloadable template, when one example row is not enough to show how the list works */
+  examples?: Record<string, string>[];
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -270,6 +272,14 @@ export const lists: ListSpec[] = [
     ],
     existing: () => new Set(useStore.getState().items.map((i) => norm(i.name))),
     identity: (r) => norm(r.Name),
+    // The template shows both ways to put a dish in several categories: more rows, or the "Also in" column.
+    examples: [
+      { Name: "Paneer Tikka", "Local name": "પનીર ટિક્કા", Category: "Live counter", "Sub-category": "Barbeque counter", "Also in": "Starter > Appetizer; Live counter > Art of tandoor", Diet: "Veg", Cuisine: "Punjabi", Unit: "plate", Priced: "plate", Cost: "45", Price: "120", "Main course": "No", Description: "Chargrilled cottage cheese with mint chutney" },
+      { Name: "Methi na Gota", "Local name": "મેથીના ગોટા", Category: "Snacks", Diet: "Veg", Cuisine: "Gujarati", Unit: "plate", Priced: "plate", Price: "15", "Main course": "No", Description: "Fenugreek fritters. Same dish on the next rows = also shown in those categories" },
+      { Name: "Methi na Gota", Category: "Main course", "Sub-category": "Farshan" },
+      { Name: "Methi na Gota", Category: "Live counter", "Sub-category": "Traditional counter > Rajkoti bhajiya counter", Price: "20", Description: "A price on a later row is the price in that category only" },
+      { Name: "Dal Tadka", "Local name": "દાલ તડકા", Category: "Main course", "Sub-category": "Dal", Diet: "Jain", Cuisine: "Punjabi", Unit: "plate", Priced: "plate", Price: "90", "Main course": "No" },
+    ],
     reset: () => { catPlan = null; },
     // One dish on several rows, each under another category, is one dish shown in all of them (0031).
     merge(first, again) {
