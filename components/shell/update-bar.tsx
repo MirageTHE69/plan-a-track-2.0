@@ -1,7 +1,6 @@
 "use client";
 
 import { RefreshCw, X } from "lucide-react";
-import { usePathname } from "next/navigation";
 import * as React from "react";
 
 /** How often an open page asks whether a new release is live, and never more than this after coming back to it. */
@@ -13,14 +12,15 @@ const EVERY = 5 * 60 * 1000;
  * Not on print pages, which the PDF maker opens.
  */
 export function UpdateBar() {
-  const pathname = usePathname();
   const [loaded, setLoaded] = React.useState<string>();
   const [fresh, setFresh] = React.useState<string>();
   const [hidden, setHidden] = React.useState<string>();
   const last = React.useRef(0);
 
   React.useEffect(() => {
-    if (pathname.startsWith("/print")) return;
+    // Print pages (opened by the PDF maker) never ask, so the bar never shows there. The path is read here, in the
+    // browser, rather than with usePathname, which would hold up prerendering of every page under this one.
+    if (window.location.pathname.startsWith("/print")) return;
     let alive = true;
     const check = async () => {
       if (Date.now() - last.current < 30_000) return;
@@ -47,9 +47,9 @@ export function UpdateBar() {
       document.removeEventListener("visibilitychange", onShow);
       window.removeEventListener("focus", onShow);
     };
-  }, [pathname]);
+  }, []);
 
-  if (!loaded || !fresh || fresh === loaded || hidden === fresh || pathname.startsWith("/print")) return null;
+  if (!loaded || !fresh || fresh === loaded || hidden === fresh) return null;
   return (
     <div role="status" className="fixed inset-x-0 top-0 z-[100] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-primary px-4 py-2 text-sm text-primary-fg shadow-lg print:hidden">
       <RefreshCw className="size-4 shrink-0" strokeWidth={2} />
