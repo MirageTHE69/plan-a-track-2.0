@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, FileText, Presentation } from "lucide-react";
+import { CheckCircle2, FileText, Presentation, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -9,8 +9,9 @@ import { StatusBadge } from "@/components/shared/badges";
 import { EmptyState } from "@/components/shared/blocks";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/primitives";
+import { Modal } from "@/components/ui/sheet";
 import { priceQuote } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+import { useCurrentUser, useStore } from "@/lib/store";
 import type { Quotation } from "@/lib/types";
 import { daysFromToday, fmtDate, money, num } from "@/lib/utils";
 
@@ -26,6 +27,26 @@ export function QuotationList({ clientId }: { clientId?: string | null }) {
   const { quotations, orders, clients, items, packages, tenant } = useStore();
   const convertToOrder = useStore((s) => s.convertToOrder);
   const [busy, setBusy] = React.useState("");
+  const deleteQuotation = useStore((s) => s.deleteQuotation);
+  const role = useCurrentUser().role;
+  // The people who make quotations can delete one that is not needed.
+  const canDelete = role === "owner" || role === "sales";
+  const [deleting, setDeleting] = React.useState<Quotation | null>(null);
+  const remove = async () => {
+    if (!deleting) return;
+    setBusy(deleting.id);
+    try {
+      await deleteQuotation(deleting.id);
+      toast(`Quotation ${deleting.number} deleted`);
+      setDeleting(null);
+    } catch (e) {
+      toast.error("The quotation was not deleted", { description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setBusy("");
+    }
+  };
+  const deleteButton = (q: Quotation) =>
+    canDelete ? <Button variant="ghost" size="icon" aria-label={`Delete ${q.number}`} disabled={!!busy} onClick={(e) => { e.stopPropagation(); e.preventDefault(); setDeleting(q); }} className="text-text-muted hover:text-danger"><Trash2 strokeWidth={1.75} /></Button> : null;
 
   const rows = React.useMemo(
     () =>
@@ -74,7 +95,7 @@ export function QuotationList({ clientId }: { clientId?: string | null }) {
                 <td className="tnum px-4 py-3 text-right font-medium">{money(totals.grand)}</td>
                 <td className={`tnum px-4 py-3 ${daysFromToday(q.validUntil) < 3 ? "text-warning" : "text-text-muted"}`}>{fmtDate(q.validUntil, { day: "numeric", month: "short" })}</td>
                 <td className="px-4 py-3"><StatusBadge status={q.status} /></td>
-                <td className="px-4 py-2 text-right">{approveButton(q)}</td>
+                <td className="px-4 py-2 text-right"><span className="inline-flex items-center gap-1">{approveButton(q)}{deleteButton(q)}</span></td>
               </tr>
             ))}
           </tbody>
@@ -95,11 +116,25 @@ export function QuotationList({ clientId }: { clientId?: string | null }) {
                 <span className="text-text-muted">{first ? fmtDate(first.date, { day: "numeric", month: "short" }) : ""} · {num(totals.pax)} guests</span>
                 <span className="font-heading text-lg font-bold">{money(totals.grand)}</span>
               </div>
-              {canApprove(q) && <div className="mt-3 flex justify-end">{approveButton(q)}</div>}
+              {(canApprove(q) || canDelete) && <div className="mt-3 flex justify-end gap-1">{deleteButton(q)}{approveButton(q)}</div>}
             </Link>
           </li>
         ))}
       </ul>
+      <Modal
+        open={!!deleting}
+        onOpenChange={(o) => !o && !busy && setDeleting(null)}
+        title={`Delete quotation ${deleting?.number ?? ""}?`}
+        description="Use this for a quotation that is not needed. It is removed for good with all its versions and cannot be undone. The client stays in Clients."
+        footer={
+          <>
+            <Button variant="ghost" disabled={!!busy} onClick={() => setDeleting(null)}>Keep it</Button>
+            <Button variant="danger" disabled={!!busy} onClick={remove}><Trash2 strokeWidth={1.75} />{busy ? "Deleting…" : "Delete quotation"}</Button>
+          </>
+        }
+      >
+        <p className="text-sm" data-no-title-case>{clients.find((c) => c.id === deleting?.clientId)?.name} · {deleting?.eventType}{deleting && deleting.version > 1 ? ` · ${deleting.version} versions` : ""}</p>
+      </Modal>
     </>
   );
 }

@@ -1,18 +1,19 @@
 "use client";
 
-import { ClipboardList, Presentation, X } from "lucide-react";
+import { ClipboardList, ExternalLink, MoreHorizontal, Presentation, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { StatusBadge } from "@/components/shared/badges";
 import { EnquiryList } from "@/components/sales/enquiry-list";
 import { QuotationList } from "@/components/sales/quotation-list";
+import { DeleteOrderDialog } from "@/components/sales/delete-order";
 import { EmptyState, EventCard, PageHeader, ProgressBar } from "@/components/shared/blocks";
 import { Button } from "@/components/ui/button";
-import { Card, Chip, Skeleton } from "@/components/ui/primitives";
+import { Card, Chip, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Skeleton } from "@/components/ui/primitives";
 import { paidAmount, priceQuote } from "@/lib/pricing";
 import { useCurrentUser, useStore } from "@/lib/store";
-import type { OrderStatus } from "@/lib/types";
+import type { Order, OrderStatus } from "@/lib/types";
 import { fmtDate, money, num } from "@/lib/utils";
 
 const filters: { id: OrderStatus | "upcoming" | "due" | "all" | "quotations" | "enquiries"; label: string }[] = [
@@ -41,6 +42,9 @@ function Orders() {
   // Enquiries and quotations are for the people who sell.
   const salesOnly = (id: string) => id === "quotations" || id === "enquiries";
   const client = clients.find((c) => c.id === clientId);
+  // Only the owner deletes bookings; everyone else can cancel one from its page.
+  const canDelete = role === "owner";
+  const [deleting, setDeleting] = React.useState<Order | null>(null);
 
   const rows = React.useMemo(
     () =>
@@ -75,7 +79,7 @@ function Orders() {
           <Card className="hidden overflow-hidden lg:block">
             <table className="w-full text-sm">
               <thead className="bg-surface-muted text-left text-xs text-text-muted">
-                <tr>{["Order", "Client", "Event dates", "Functions", "Guests", "Total", "Payment", "Status"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 4 || i === 5 ? "text-right" : ""}`}>{h}</th>)}</tr>
+                <tr>{["Order", "Client", "Event dates", "Functions", "Guests", "Total", "Payment", "Status"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 4 || i === 5 ? "text-right" : ""}`}>{h}</th>)}{canDelete && <th className="w-12 px-2 py-3"><span className="sr-only">Actions</span></th>}</tr>
               </thead>
               <tbody className="divide-y">
                 {rows.map(({ o, client: c, total, paid, first, last }) => (
@@ -91,14 +95,31 @@ function Orders() {
                       <span className="tnum mt-1 block text-xs text-text-muted">{paid >= total.grand ? "Paid in full" : `${money(total.grand - paid)} due`}</span>
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={o.status} /></td>
+                    {canDelete && (
+                      <td className="px-2 py-3 text-right" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`More for ${o.number}`}><MoreHorizontal strokeWidth={1.75} /></Button></DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => router.push(`/orders/${o.id}`)}><ExternalLink strokeWidth={1.75} />Open</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setDeleting(o)} className="text-danger"><Trash2 strokeWidth={1.75} />Delete order</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           </Card>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
-            {rows.map(({ o }) => <EventCard key={o.id} order={o} />)}
+            {rows.map(({ o }) => (
+              <div key={o.id}>
+                <EventCard order={o} />
+                {canDelete && <div className="mt-1 flex justify-end"><Button variant="ghost" aria-label={`Delete ${o.number}`} onClick={() => setDeleting(o)} className="text-text-muted hover:text-danger"><Trash2 strokeWidth={1.75} />Delete</Button></div>}
+              </div>
+            ))}
           </div>
+          <DeleteOrderDialog order={deleting} open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)} />
         </>
       )}
     </>

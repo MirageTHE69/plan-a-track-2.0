@@ -124,6 +124,14 @@ interface Actions {
   saveEnquiry: (enquiry: Omit<Enquiry, "id" | "createdAt"> & { id?: string }) => string;
   moveEnquiry: (id: string, stage: EnquiryStage, lostReason?: string) => void;
   deleteEnquiry: (id: string) => void;
+  /**
+   * Deletes a booking for good, with its events, menu, payments, proforma invoices, agency orders, staff tasks and
+   * cutlery issues. Refused while it has a tax invoice or a credit note (GST records are kept: cancel it instead).
+   * `withQuotation` also deletes the quotation it came from, every version.
+   */
+  deleteOrder: (id: string, withQuotation?: boolean) => Promise<void>;
+  /** Deletes a saved quotation and all its versions. A booking made from it keeps everything; only the link goes. */
+  deleteQuotation: (id: string) => Promise<void>;
   saveItem: (item: Omit<MenuItem, "id"> & { id?: string }) => void;
   /** Deletes a dish, or switches it off when a past quotation or order lists it. Says which it did. */
   deleteItem: (id: string) => Promise<"deleted" | "switched_off">;
@@ -370,6 +378,38 @@ export const useStore = create<Store>()(
         // A new enquiry is filed under the branch being shown; editing one never moves it.
         background((sb) => run(sb.from("enquiries").upsert(enquiry.id ? enquiryRow(saved) : withBranch(enquiryRow(saved))), "Saving the enquiry"));
         return id;
+      },
+      deleteOrder: async (id, withQuotation) => {
+        const s = get();
+        const order = s.orders.find((o) => o.id === id);
+        if (!order) return;
+        const billing = useBilling.getState();
+        const tax = billing.invoices.filter((i) => i.orderId === id && i.kind === "tax");
+        if (tax.length || billing.credits.some((c) => c.orderId === id))
+          throw new Error(`${order.number} has ${tax.length ? `tax invoice ${tax.map((i) => i.number).join(", ")}` : "a credit note"}. GST records must be kept, so cancel the order instead of deleting it.`);
+        const quote = withQuotation && order.quotationId ? s.quotations.find((q) => q.id === order.quotationId) : undefined;
+        await write(async (sb) => {
+          // Asked of the database too, before anything is deleted: the screen may not have loaded the invoices.
+          const inv = await sb.from("invoices").select("number").eq("order_id", id).eq("kind", "tax");
+          const cn = await sb.from("credit_notes").select("id").eq("order_id", id);
+          if (inv.error || cn.error) throw new Error(`Checking the invoices: ${(inv.error ?? cn.error)!.message}`);
+          if ((inv.data ?? []).length || (cn.data ?? []).length)
+            throw new Error(`${order.number} has ${(inv.data ?? []).length ? `tax invoice ${(inv.data as { number: string }[]).map((i) => i.number).join(", ")}` : "a credit note"}. GST records must be kept, so cancel the order instead of deleting it.`);
+          // These keep the order from being deleted; everything else under it goes with it.
+          await run(sb.from("payments").delete().eq("order_id", id), "Deleting the payments");
+          await run(sb.from("invoices").delete().eq("order_id", id).eq("kind", "proforma"), "Deleting the proforma invoices");
+          await run(sb.from("orders").delete().eq("id", id), "Deleting the order");
+          if (quote) await run(sb.from("quotations").delete().eq("group_id", quote.groupId), "Deleting the quotation");
+        });
+        set((st) => ({ orders: st.orders.filter((o) => o.id !== id), quotations: quote ? st.quotations.filter((q) => q.groupId !== quote.groupId) : st.quotations }));
+        // Agency orders, staff tasks, cutlery, kitchen and invoices held by the other screens are read again.
+        await Promise.all([useSupply.getState().load(), useStaff.getState().load(), useKitchen.getState().load(), useOps.getState().load(), useBilling.getState().load(), useExpenses.getState().load()]).catch(() => undefined);
+      },
+      deleteQuotation: async (id) => {
+        const q = get().quotations.find((x) => x.id === id);
+        if (!q) return;
+        await write(async (sb) => { await run(sb.from("quotations").delete().eq("group_id", q.groupId), "Deleting the quotation"); });
+        set((st) => ({ quotations: st.quotations.filter((x) => x.groupId !== q.groupId), orders: st.orders.map((o) => (st.quotations.some((x) => x.groupId === q.groupId && x.id === o.quotationId) ? { ...o, quotationId: undefined } : o)) }));
       },
       deleteEnquiry: (id) => {
         set((s) => ({ enquiries: s.enquiries.filter((e) => e.id !== id) }));

@@ -1,9 +1,9 @@
 "use client";
 
 import { LetterheadDownloads } from "@/components/documents/letterhead-downloads";
-import { ArrowLeft, Ban, CalendarDays, CheckCircle2, Clock, FileQuestion, FileText, History, MapPin, Phone, Play, Printer, QrCode, Receipt, Send, Users, ClipboardCheck, Tags, UtensilsCrossed, Wallet } from "lucide-react";
+import { ArrowLeft, Ban, CalendarDays, CheckCircle2, Clock, FileQuestion, FileText, History, MapPin, Phone, Play, Printer, QrCode, Receipt, Send, Users, ClipboardCheck, Tags, Trash2, UtensilsCrossed, Wallet } from "lucide-react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import { ReceiptPreview, modeLabel, receiptText } from "@/components/sales/payment-sheet";
@@ -43,6 +43,7 @@ import { fmtDate, money, num, whatsappLink } from "@/lib/utils";
 import { logWhatsApp } from "@/lib/messages";
 import { DocLangPicker, DownloadPdf, PdfDownloads } from "@/components/documents/doc-actions";
 import { EventMenuOrders } from "@/components/documents/menu-order-picker";
+import { DeleteOrderDialog } from "@/components/sales/delete-order";
 
 const laterTabs: { id: string; label: string; phase: number }[] = [];
 
@@ -96,6 +97,7 @@ function OrderDetail() {
 }
 
 function OrderView({ order }: { order: Order }) {
+  const router = useRouter();
   const { clients, items, packages, tenant, users, quotations } = useStore();
   const setOrderStatus = useStore((s) => s.setOrderStatus);
   const patchOrder = useStore((s) => s.patchOrder);
@@ -126,6 +128,7 @@ function OrderView({ order }: { order: Order }) {
   const [paxFn, setPaxFn] = React.useState<EventFunction | null>(null);
   const [menuFn, setMenuFn] = React.useState<EventFunction | null>(null);
   const [cancel, setCancel] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
   const [cancelNote, setCancelNote] = React.useState("");
   const [receipt, setReceipt] = React.useState<Payment | null>(null);
   const [docView, setDocView] = React.useState<"confirmation" | "menu" | null>(null);
@@ -167,6 +170,7 @@ function OrderView({ order }: { order: Order }) {
             {primary}
             {primary && due > 0 && order.status !== "tentative" && order.status !== "completed" && <Button size="lg" onClick={() => openPayment(order.id)}><Wallet strokeWidth={1.75} />Record payment</Button>}
             {!locked && <Button size="lg" variant="ghost" onClick={() => setCancel(true)}><Ban strokeWidth={1.75} />Cancel order</Button>}
+            {role === "owner" && <Button size="lg" variant="ghost" onClick={() => setDeleting(true)} className="text-danger hover:bg-danger/10"><Trash2 strokeWidth={1.75} />Delete order</Button>}
           </div>
         </div>
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
@@ -417,6 +421,8 @@ function OrderView({ order }: { order: Order }) {
       >
         <Field label="Reason for cancelling"><Textarea value={cancelNote} onChange={(e) => setCancelNote(e.target.value)} placeholder="Client postponed the wedding" /></Field>
       </Modal>
+
+      <DeleteOrderDialog order={order} open={deleting} onOpenChange={setDeleting} onDeleted={() => router.replace("/orders")} />
 
       <Sheet open={!!receipt} onOpenChange={(o) => !o && setReceipt(null)} title="Payment receipt">
         {receipt && (
