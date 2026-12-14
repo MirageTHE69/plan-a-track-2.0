@@ -3,6 +3,7 @@
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { MenuOrderForm } from "@/components/settings/menu-order-form";
 import { BrandForm, BusinessForm, NumberingForm, TaxBankForm, TeamForm } from "@/components/settings/tenant-forms";
 import { Stepper } from "@/components/shared/blocks";
 import { Button } from "@/components/ui/button";
@@ -14,8 +15,13 @@ const steps = [
   { label: "Brand", title: "Add your logo and colour", help: "Clients see your brand, not ours.", Form: BrandForm },
   { label: "GST and bank", title: "GST and bank details", help: "Used for tax calculation and for collecting payments.", Form: TaxBankForm },
   { label: "Numbering", title: "Document numbers and terms", help: "Numbers restart every financial year.", Form: NumberingForm },
+  { label: "Menu order", title: "The order your menu prints in", help: "Optional: the sequence of courses on your menu PDFs. You can change it, or add orders for other kinds of menu, in Settings → Menu PDF order at any time.", Form: SetupMenuOrder },
   { label: "Team", title: "Invite your team", help: "Each person only sees what their role needs. You can add more later.", Form: TeamForm },
 ];
+
+function SetupMenuOrder() {
+  return <MenuOrderForm compact />;
+}
 
 export default function SetupPage() {
   const router = useRouter();

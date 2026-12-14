@@ -1,6 +1,6 @@
 "use client";
 
-import { Building, Building2, HandPlatter, Images, CreditCard, DatabaseBackup, FileText, Hash, History, Landmark, Palette, PartyPopper, ShieldCheck, SlidersHorizontal, Ticket, Users } from "lucide-react";
+import { Building, Building2, HandPlatter, Images, CreditCard, DatabaseBackup, FileText, Hash, History, Landmark, ListOrdered, Palette, PartyPopper, ShieldCheck, SlidersHorizontal, Ticket, Users } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { AccessForm, ActivityForm, DataForm } from "@/components/settings/access-forms";
@@ -11,6 +11,7 @@ import { EventTypesForm } from "@/components/settings/event-types-form";
 import { StaffRatesForm } from "@/components/settings/staff-rates-form";
 import { SamplePhotosForm } from "@/components/sales/sample-photos";
 import { DocumentsForm } from "@/components/settings/doc-forms";
+import { MenuOrderForm } from "@/components/settings/menu-order-form";
 import { BrandForm, BusinessForm, NumberingForm, RulesForm, TaxBankForm, TeamForm } from "@/components/settings/tenant-forms";
 import { PageHeader } from "@/components/shared/blocks";
 import { Card, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
@@ -21,6 +22,7 @@ const sections = [
   { id: "tax", label: "GST and bank", icon: Landmark, Form: TaxBankForm },
   { id: "numbering", label: "Numbering and terms", icon: Hash, Form: NumberingForm },
   { id: "documents", label: "Documents", icon: FileText, Form: DocumentsForm },
+  { id: "menu-order", label: "Menu PDF order", icon: ListOrdered, Form: MenuOrderForm },
   { id: "events", label: "Event types", icon: PartyPopper, Form: EventTypesForm },
   { id: "staff-rates", label: "Service staff rates", icon: HandPlatter, Form: StaffRatesForm },
   { id: "photos", label: "Sample photos", icon: Images, Form: SamplePhotosForm },

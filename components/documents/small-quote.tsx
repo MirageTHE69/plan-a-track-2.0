@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import * as React from "react";
 import { byDay } from "@/components/sales/event-charges";
 import { placeItems, pricedAtBooking, rootOf } from "@/lib/categories";
+import { orderFor, sequence } from "@/lib/menu-order";
 import { type FunctionPrice, chargeAmount, eventPrice, priceFunction, priceQuote } from "@/lib/pricing";
 import { eventSpan, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
@@ -24,7 +25,7 @@ export interface SmallQuoteData {
  * How one event's per-plate rate is made up, for the red line under it: the package price and the extra dishes on
  * top, or the dishes course by course (one part per top-level category), then the main course rate.
  */
-function rateParts(f: EventFunction, items: MenuItem[], pkg: MenuPackage | undefined, p: FunctionPrice) {
+function rateParts(f: EventFunction, items: MenuItem[], pkg: MenuPackage | undefined, p: FunctionPrice, rank: (categoryId: string) => number) {
   const parts = new Map<string, number>();
   if (pkg) parts.set("package", p.packagePrice);
   // Built dish by dish, each category is one part, at the price typed for it or its dishes' total.
@@ -38,7 +39,9 @@ function rateParts(f: EventFunction, items: MenuItem[], pkg: MenuPackage | undef
     parts.set(key, (parts.get(key) ?? 0) + price);
   }
   if (p.mainRate) parts.set("main", p.mainRate);
-  return [...parts.values()].filter((v) => v > 0);
+  // Course by course in the event's menu order: the package first and the main course rate last, as before.
+  const place = (k: string) => (k === "package" ? -1 : k === "main" ? Infinity : rank(k));
+  return [...parts.entries()].sort((a, b) => place(a[0]) - place(b[0]) || 0).map(([, v]) => v).filter((v) => v > 0);
 }
 
 // Tinos matches Times New Roman letter for letter and ships with the app, so the PDF server, which has no
@@ -59,6 +62,7 @@ export function SmallQuote({ data }: { data: SmallQuoteData }) {
   const tenant = useStore((s) => s.tenant);
   const items = useStore((s) => s.items);
   const packages = useStore((s) => s.packages);
+  const categories = useStore((s) => s.categories);
   const foodTypes = useFoodTypes();
   const totals = priceQuote(data, items, packages, tenant.slabs);
   const span = eventSpan(data.functions);
@@ -66,7 +70,7 @@ export function SmallQuote({ data }: { data: SmallQuoteData }) {
 
   const food = days.flatMap(([, fns]) => fns.map((f) => {
     const p = priceFunction(f, items, packages, tenant.slabs);
-    const parts = rateParts(f, items, packages.find((x) => x.id === f.packageId), p);
+    const parts = rateParts(f, items, packages.find((x) => x.id === f.packageId), p, sequence(orderFor(f, tenant.docs, foodTypes), categories).rank);
     const sum = parts.reduce((s, v) => s + v, 0);
     // The guest-count discount comes off the menu prices, so the split says so when there is one.
     const split = parts.length > 1 ? `(Rs.${parts.map(decimal).join("+")}=${decimal(sum)}${p.perPlate !== sum ? `, less ${p.slabPct}% = ${decimal(p.perPlate)}` : ""}/-)` : "";

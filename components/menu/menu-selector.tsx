@@ -14,6 +14,7 @@ import { useAccess } from "@/lib/access";
 import { homesOf, inCategory, isWithin, offered, placeItems, rootOf, roots, subPath, treeOrder } from "@/lib/categories";
 import { categoryIcon } from "@/lib/icons";
 import { additionLine } from "@/lib/packages";
+import { orderSource } from "@/lib/menu-order";
 import { marginTone, priceFunction, priceQuote } from "@/lib/pricing";
 import { serviceLine, swaminarayanGuests, timeRange, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
@@ -95,6 +96,8 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
 
   const foodType = foodTypes.find((t) => t.id === fn.foodTypeId);
   const swamiReady = useStore((s) => s.swaminarayanReady);
+  const menuOrderReady = useStore((s) => s.menuOrderReady);
+  const menuOrders = useStore((s) => s.tenant.docs?.menuOrders);
   const patch = (changes: Partial<EventFunction>) => onChange(functions.map((f) => (f.id === fn.id ? { ...f, ...changes } : f)));
   const pickFoodType = (id: string) => {
     // A package made for another food type no longer fits.
@@ -396,7 +399,12 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
             </div>
           )}
 
-          {!needsFoodType && swamiReady && <SwaminarayanField fn={fn} onChange={(swaminarayanPct) => patch({ swaminarayanPct })} />}
+          {!needsFoodType && (swamiReady || (menuOrderReady && !!menuOrders?.length)) && (
+            <div className="mb-3 flex flex-wrap items-stretch gap-2">
+              {swamiReady && <SwaminarayanField fn={fn} onChange={(swaminarayanPct) => patch({ swaminarayanPct })} />}
+              {menuOrderReady && !!menuOrders?.length && <MenuOrderField fn={fn} onChange={(menuOrderId) => patch({ menuOrderId })} />}
+            </div>
+          )}
 
           {!needsFoodType && (<>
           {/* Search, filters and category tabs: one bar that stays at the top while the dishes scroll. */}
@@ -580,6 +588,24 @@ export function MenuSelector({ functions, onChange, activeId, onActive, extras, 
  * The share of this service's guests served Swaminarayan food (no onion, no garlic), in %, typed while making the
  * client's menu. The guests it comes to are shown beside it; the kitchen and the documents carry both.
  */
+/** Which of the caterer's menu orders this service's menu prints in; empty follows its food type, then the default. */
+function MenuOrderField({ fn, onChange }: { fn: EventFunction; onChange: (id: string | undefined) => void }) {
+  const docs = useStore((s) => s.tenant.docs);
+  const foodTypes = useFoodTypes();
+  const orders = docs?.menuOrders ?? [];
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-surface px-3 py-2">
+      <span className="text-sm font-medium">Menu PDF order</span>
+      <span className="w-56">
+        <Select aria-label="Menu PDF order" value={fn.menuOrderId && orders.some((o) => o.id === fn.menuOrderId) ? fn.menuOrderId : ""} onChange={(e) => onChange(e.target.value || undefined)}>
+          <option value="">{`Auto: ${orderSource(fn, docs, foodTypes)}`}</option>
+          {orders.map((o) => <option key={o.id} value={o.id}>{o.name || "Untitled order"}</option>)}
+        </Select>
+      </span>
+    </div>
+  );
+}
+
 function SwaminarayanField({ fn, onChange }: { fn: EventFunction; onChange: (pct: number | undefined) => void }) {
   const [text, setText] = React.useState(fn.swaminarayanPct ? String(fn.swaminarayanPct) : "");
   // Another service picked, or the value changed elsewhere (Copy menu from): show what it holds now.
@@ -590,7 +616,7 @@ function SwaminarayanField({ fn, onChange }: { fn: EventFunction; onChange: (pct
   }
   const guests = swaminarayanGuests(fn);
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-surface px-3 py-2">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-surface px-3 py-2">
       <label htmlFor={`swami-${fn.id}`} className="text-sm font-medium">Swaminarayan food</label>
       <span className="relative">
         <input

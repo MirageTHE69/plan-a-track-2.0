@@ -42,6 +42,7 @@ import { printLight, printThermal, useUi } from "@/lib/ui";
 import { fmtDate, money, num, whatsappLink } from "@/lib/utils";
 import { logWhatsApp } from "@/lib/messages";
 import { DocLangPicker, DownloadPdf, PdfDownloads } from "@/components/documents/doc-actions";
+import { EventMenuOrders } from "@/components/documents/menu-order-picker";
 
 const laterTabs: { id: string; label: string; phase: number }[] = [];
 
@@ -353,6 +354,7 @@ function OrderView({ order }: { order: Order }) {
               </div>
               <DocLangPicker value={docLang} onChange={setDocLang} />
             </div>
+            <EventMenuOrders order={order} />
             <PdfDownloads kind="confirmation" id={order.id} lang={docLang} functions={order.functions} />
             <div className="border-t pt-3">
               <p className="mb-2 text-xs font-medium text-text-muted">Bills for the client (not tax invoices)</p>

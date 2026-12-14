@@ -88,6 +88,8 @@ export interface FoodType {
   id: string;
   name: string;
   categoryIds: string[];
+  /** The menu order its events print in (a MenuOrder id); unset uses the default order */
+  menuOrderId?: string;
 }
 
 export type Session = "morning" | "afternoon" | "evening" | "night";
@@ -115,6 +117,20 @@ export interface DocSettings {
   letterhead?: Letterhead;
   /** Show sample photos (staff uniforms, cutlery, decoration) in Step 3 of a booking; off unless the caterer turns it on */
   bookingPhotos?: boolean;
+  /** Named orders the menu PDFs print categories in ("Simple", "Gala dinner"); none means A to Z */
+  menuOrders?: MenuOrder[];
+  /** The order used when an event and its food type name none */
+  menuOrderId?: string;
+}
+
+/**
+ * One sequence for the menu PDFs: every category (any level) from first to last. Sub-categories follow the order
+ * of the list inside their parent; a category not in the list goes after the listed ones, A to Z.
+ */
+export interface MenuOrder {
+  id: string;
+  name: string;
+  categoryIds: string[];
 }
 
 /**
@@ -241,6 +257,8 @@ export interface MenuCategory {
   price?: number;
   /** The price is for a set of this many dishes (2 pizzas for ₹130); empty or 1 is per dish */
   priceSet?: number;
+  /** The order its dishes print in on menus (0032), first to last; dishes not listed follow A to Z */
+  dishOrder?: string[];
 }
 
 export interface MenuItem {
@@ -336,6 +354,8 @@ export interface EventFunction {
   categoryPrices?: Record<string, number>;
   /** Share of the guests, in %, served Swaminarayan food (no onion, no garlic); absent until 0030 has been run */
   swaminarayanPct?: number;
+  /** The menu order this event prints in (0032); unset follows its food type, then the default */
+  menuOrderId?: string;
   /** The category each dish was picked from, keyed by item id, when it is not the dish's home category (0031) */
   itemCats?: Record<string, string>;
 }

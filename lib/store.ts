@@ -145,8 +145,11 @@ interface Actions {
   assetPhotosReady: boolean;
   /** False until 0031: a dish shown in several categories */
   alsoInReady: boolean;
+  menuOrderReady: boolean;
   /** Puts the categories in this order everywhere the menu is shown. */
   reorderCategories: (ids: string[]) => void;
+  /** The order a category's dishes print in on menus (0032) */
+  setDishOrder: (categoryId: string, itemIds: string[]) => void;
   /**
    * Deletes a category. Its dishes are deleted too, or moved to `moveTo`. A dish on a past quotation or order
    * cannot be deleted (that record must stay whole), so it is switched off and kept in `moveTo` instead.
@@ -172,6 +175,8 @@ interface Actions {
   setOrderItemPax: (orderId: string, functionId: string, itemPax: Record<string, number>) => void;
   /** Dishes added to or taken off a confirmed order's event, with the main course rate when one is now needed */
   setOrderMenu: (orderId: string, functionId: string, itemIds: string[], priceImpact: number, mainRate?: number) => void;
+  /** The menu order one event of a booking prints in (0032); undefined follows its food type, then the default */
+  setEventMenuOrder: (orderId: string, functionId: string, menuOrderId?: string) => void;
   /** Who supplies an extra line of a confirmed order's event, and what they are paid; the client's price stays */
   setChargeVendor: (orderId: string, functionId: string, chargeId: string, vendorId?: string) => void;
   /** The client's referral code, made and saved the first time it is needed. */
@@ -186,7 +191,7 @@ const blankTenant: Tenant = {
 };
 
 const signedOut = {
-  tenantId: "", tenant: blankTenant, users: [], clients: [], categories: [], items: [], packages: [], enquiries: [], quotations: [], orders: [], branches: [], branchesEnabled: false, myBranch: "", servicesReady: false, packageExtrasReady: false, referralsReady: false, chargesReady: false, subcategoriesReady: false, contactsReady: false, eventTypes: [], eventTypesReady: false, subEventsReady: false, samplePhotos: [], samplePhotosReady: false, mainRateReady: false, dishGuestsReady: false, categoryPricesReady: false, categoryPriceReady: false, packageSuggestionsReady: false, swaminarayanReady: false, assetPhotosReady: false, alsoInReady: false,
+  tenantId: "", tenant: blankTenant, users: [], clients: [], categories: [], items: [], packages: [], enquiries: [], quotations: [], orders: [], branches: [], branchesEnabled: false, myBranch: "", servicesReady: false, packageExtrasReady: false, referralsReady: false, chargesReady: false, subcategoriesReady: false, contactsReady: false, eventTypes: [], eventTypesReady: false, subEventsReady: false, samplePhotos: [], samplePhotosReady: false, mainRateReady: false, dishGuestsReady: false, categoryPricesReady: false, categoryPriceReady: false, packageSuggestionsReady: false, swaminarayanReady: false, assetPhotosReady: false, alsoInReady: false, menuOrderReady: false,
   currentUserId: "", myRole: "owner" as Role, viewAs: undefined, signedIn: false, setupDone: false,
 };
 
@@ -448,6 +453,14 @@ export const useStore = create<Store>()(
         set((s) => ({ items: s.items.map((i) => changed.find((c) => c.id === i.id) ?? i) }));
         background((sb) => run(sb.from("menu_items").upsert(changed.map(itemRow)), "Saving the dishes' prices"));
         return changed.length;
+      },
+      setDishOrder: (categoryId, itemIds) => {
+        const s = get();
+        const at = s.categories.findIndex((c) => c.id === categoryId);
+        if (at < 0) return;
+        const next = { ...s.categories[at], dishOrder: itemIds.length ? itemIds : undefined };
+        set({ categories: s.categories.map((c) => (c.id === categoryId ? next : c)) });
+        background((sb) => run(sb.from("menu_categories").upsert([categoryRow(next, at)]), "Saving the dish order"));
       },
       reorderCategories: (ids) => {
         const s = get();
@@ -726,6 +739,11 @@ export const useStore = create<Store>()(
         });
         // Agency orders not yet sent take the new dishes and drop the removed ones.
         useSupply.getState().syncOutsourceQty(orderId);
+      },
+      setEventMenuOrder: (orderId, functionId, menuOrderId) => {
+        if (!schema.menuOrder) return;
+        set((st) => ({ orders: st.orders.map((o) => (o.id === orderId ? { ...o, functions: o.functions.map((f) => (f.id === functionId ? { ...f, menuOrderId } : f)) } : o)) }));
+        background((sb) => run(sb.from("event_functions").update({ menu_order_id: menuOrderId ?? null }).eq("id", functionId), "Saving the menu order"));
       },
       setChargeVendor: (orderId, functionId, chargeId, vendorId) => {
         const fn = get().orders.find((o) => o.id === orderId)?.functions.find((f) => f.id === functionId);

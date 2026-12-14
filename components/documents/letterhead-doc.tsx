@@ -32,8 +32,8 @@ export function LetterheadDoc({ order, eventId, mode, design }: { order?: Order;
   const users = useStore((s) => s.users);
   const lh = useLetterhead(design);
   const booking = React.useMemo(
-    () => (mode || !order ? sampleBooking(tenant.name) : letterheadBooking({ number: order.number, functions: order.functions.filter((f) => !eventId || f.id === eventId), client, items, categories, packages, foodTypes, brand: tenant.name, coordinator: coordinatorOf(order, users) })),
-    [mode, order, eventId, client, items, categories, packages, foodTypes, tenant.name, users],
+    () => (mode || !order ? sampleBooking(tenant.name) : letterheadBooking({ number: order.number, functions: order.functions.filter((f) => !eventId || f.id === eventId), client, items, categories, packages, foodTypes, brand: tenant.name, coordinator: coordinatorOf(order, users), docs: tenant.docs })),
+    [mode, order, eventId, client, items, categories, packages, foodTypes, tenant.name, tenant.docs, users],
   );
   const upload = lh.style === "upload";
 

@@ -6,7 +6,8 @@ import { DocHeader, DocPayBlock, docStyle, useDocs } from "@/components/document
 import { VegMark } from "@/components/shared/badges";
 import { byDay } from "@/components/sales/event-charges";
 import type { DocumentData } from "@/components/sales/quote-document";
-import { isWithin, placeItems, roots } from "@/lib/categories";
+import { isWithin, placeItems } from "@/lib/categories";
+import { orderFor, sequence } from "@/lib/menu-order";
 import { dishName, docT } from "@/lib/doc-i18n";
 import { additionLine } from "@/lib/packages";
 import { chargeAmount, priceFunction, priceQuote } from "@/lib/pricing";
@@ -152,6 +153,8 @@ function EventBlock({ f, showPrices, lang }: { f: EventFunction; showPrices: boo
   const picked = f.itemIds.map((id) => placeItems(f, items).find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
   const charges = (f.charges ?? []).filter((c) => chargeAmount(c));
   const service = foodTypes.find((x) => x.id === f.foodTypeId)?.name;
+  const docSettings = useStore((s) => s.tenant.docs);
+  const seq = sequence(orderFor(f, docSettings, foodTypes), categories);
 
   return (
     <div className="mt-4 break-inside-avoid rounded-xl border">
@@ -171,8 +174,8 @@ function EventBlock({ f, showPrices, lang }: { f: EventFunction; showPrices: boo
       </div>
 
       <div className="grid grid-cols-3 gap-x-6 gap-y-2 px-4 py-3">
-        {roots(categories).map((c) => {
-          const inCat = picked.filter((i) => isWithin(i.categoryId, c.id));
+        {seq.roots.map((c) => {
+          const inCat = seq.sortDishes(picked.filter((i) => isWithin(i.categoryId, c.id)));
           if (!inCat.length) return null;
           return (
             <div key={c.id} className="break-inside-avoid">

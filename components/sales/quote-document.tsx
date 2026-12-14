@@ -10,7 +10,8 @@ import { dishName, docT } from "@/lib/doc-i18n";
 import { additionLine } from "@/lib/packages";
 import { swaminarayanText, useFoodTypes } from "@/lib/services";
 import { useStore } from "@/lib/store";
-import { isWithin, placeItems, roots } from "@/lib/categories";
+import { isWithin, placeItems } from "@/lib/categories";
+import { orderFor, sequence } from "@/lib/menu-order";
 import type { Discount, EventFunction, ExtraCharge, Locale, MenuItem } from "@/lib/types";
 import { fmtDate, fmtTime, money, num, rate } from "@/lib/utils";
 
@@ -71,6 +72,7 @@ export function QuoteDocument({ data, variant = "quotation" }: { data: DocumentD
           const price = priceFunction(f, items, packages, tenant.slabs);
           const pkg = packages.find((p) => p.id === f.packageId);
           const picked = f.itemIds.map((id) => placeItems(f, items).find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
+          const seq = sequence(orderFor(f, tenant.docs, foodTypes), categories);
           return (
             <section key={f.id} className="break-inside-avoid">
               <div className="flex flex-wrap items-end justify-between gap-2 border-b-2 border-brand pb-2">
@@ -89,8 +91,8 @@ export function QuoteDocument({ data, variant = "quotation" }: { data: DocumentD
                 {showPrices && <p className="tnum text-right"><span className="font-heading text-lg font-bold">{money(price.perPlate)}</span><span className="text-xs text-text-muted"> {t("perPlate")}</span></p>}
               </div>
               <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 md:grid-cols-3">
-                {roots(categories).map((c) => {
-                  const inCat = picked.filter((i) => isWithin(i.categoryId, c.id));
+                {seq.roots.map((c) => {
+                  const inCat = seq.sortDishes(picked.filter((i) => isWithin(i.categoryId, c.id)));
                   if (inCat.length === 0) return null;
                   return (
                     <div key={c.id} className="break-inside-avoid">

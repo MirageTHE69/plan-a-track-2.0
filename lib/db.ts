@@ -38,7 +38,7 @@ function check<T>(res: { data: T; error: { message: string } | null }, what: str
  * package additions and archiving; referrals once 0014 has added referral codes, raw material changes and
  * per-quotation dish prices; subcategories once 0015 has added parent categories; contacts once 0016 has
  * added the client's second phone and the coordinator. */
-export const schema = { coordinator: false, supply: false, services: false, packageExtras: false, referrals: false, subcategories: false, contacts: false, charges: false, mainRate: false, subEvents: false, dishGuests: false, categoryPrices: false, recipeBook: false, vendorItems: false, categoryPrice: false, estimates: false, packageSuggestions: false, swaminarayan: false, assetPhotos: false, alsoIn: false };
+export const schema = { coordinator: false, supply: false, services: false, packageExtras: false, referrals: false, subcategories: false, contacts: false, charges: false, mainRate: false, subEvents: false, dishGuests: false, categoryPrices: false, recipeBook: false, vendorItems: false, categoryPrice: false, estimates: false, packageSuggestions: false, swaminarayan: false, assetPhotos: false, alsoIn: false, menuOrder: false };
 
 export async function probeSupply(sb: SB) {
   schema.supply = !(await sb.from("ingredients").select("id").limit(1)).error;
@@ -141,7 +141,7 @@ export const clientRow = (c: Client): Row => ({
   ...(schema.contacts ? { alt_phone: c.altPhone || null } : {}),
 });
 
-export const categoryRow = (c: MenuCategory, sort: number): Row => ({ id: c.id, name: c.name, icon: c.icon, sort_order: sort, ...(schema.subcategories ? { parent_id: c.parentId ?? null } : {}), ...(schema.mainRate ? { priced_at_booking: !!c.atBooking } : {}), ...(schema.categoryPrice ? { price: c.price ?? null, price_set: c.price ? c.priceSet ?? null : null } : {}) });
+export const categoryRow = (c: MenuCategory, sort: number): Row => ({ id: c.id, name: c.name, icon: c.icon, sort_order: sort, ...(schema.subcategories ? { parent_id: c.parentId ?? null } : {}), ...(schema.mainRate ? { priced_at_booking: !!c.atBooking } : {}), ...(schema.categoryPrice ? { price: c.price ?? null, price_set: c.price ? c.priceSet ?? null : null } : {}), ...(schema.menuOrder ? { dish_order: c.dishOrder?.length ? c.dishOrder : null } : {}) });
 
 export const itemRow = (i: MenuItem): Row => ({
   id: i.id,
@@ -257,7 +257,7 @@ async function insertFunctions(sb: SB, parent: { quotation_id?: string; order_id
   check(
     await sb.from("event_functions").insert(
       functions.map((f, i) =>
-        tenanted({ id: f.id, ...parent, name: f.name, event_date: f.date, serving_time: f.time || "19:00", venue: f.venue, pax: f.pax, package_id: f.packageId ?? null, sort_order: i, ...(schema.services ? { food_type_id: f.foodTypeId ?? null, session: f.session ?? null, end_time: f.endTime || null } : {}), ...(schema.charges ? { charges: f.charges ?? [] } : {}), ...(schema.mainRate ? { main_rate: f.mainRate ?? null } : {}), ...(schema.dishGuests ? { package_price: f.packagePrice ?? null } : {}), ...(schema.categoryPrices ? { category_prices: f.categoryPrices ?? null } : {}), ...(schema.swaminarayan ? { swaminarayan_pct: f.swaminarayanPct || null } : {}) }, tenantId),
+        tenanted({ id: f.id, ...parent, name: f.name, event_date: f.date, serving_time: f.time || "19:00", venue: f.venue, pax: f.pax, package_id: f.packageId ?? null, sort_order: i, ...(schema.services ? { food_type_id: f.foodTypeId ?? null, session: f.session ?? null, end_time: f.endTime || null } : {}), ...(schema.charges ? { charges: f.charges ?? [] } : {}), ...(schema.mainRate ? { main_rate: f.mainRate ?? null } : {}), ...(schema.dishGuests ? { package_price: f.packagePrice ?? null } : {}), ...(schema.categoryPrices ? { category_prices: f.categoryPrices ?? null } : {}), ...(schema.swaminarayan ? { swaminarayan_pct: f.swaminarayanPct || null } : {}), ...(schema.menuOrder ? { menu_order_id: f.menuOrderId || null } : {}) }, tenantId),
       ),
     ),
     "Saving functions",
@@ -350,6 +350,7 @@ export interface Loaded {
   assetPhotosReady: boolean;
   /** False until 0031: a dish in several categories */
   alsoInReady: boolean;
+  menuOrderReady: boolean;
   /** The branch this person is tied to, if the owner assigned one */
   myBranch: string;
 }
@@ -372,6 +373,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
   schema.categoryPrices = !(await sb.from("event_functions").select("category_prices").limit(1)).error;
   // Swaminarayan food share per event and cutlery item photos (0030)
   schema.swaminarayan = !(await sb.from("event_functions").select("swaminarayan_pct").limit(1)).error;
+  schema.menuOrder = !(await sb.from("menu_categories").select("dish_order").limit(1)).error && !(await sb.from("event_functions").select("menu_order_id").limit(1)).error;
   schema.assetPhotos = !(await sb.from("assets").select("photo_path").limit(1)).error;
   // One dish in many categories, and the category each event dish was picked from (0031)
   schema.alsoIn = !(await sb.from("menu_items").select("also_in").limit(1)).error && !(await sb.from("function_items").select("category_id").limit(1)).error;
@@ -426,7 +428,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
         const prices = Object.fromEntries(picked.filter((p) => p.price_override !== null && p.price_override !== undefined).map((p) => [p.item_id, Number(p.price_override)]));
         const prep = Object.fromEntries(picked.filter((p) => p.prep_pax !== null && p.prep_pax !== undefined).map((p) => [p.item_id, Number(p.prep_pax)]));
         const placed = Object.fromEntries(picked.filter((p) => p.category_id).map((p) => [p.item_id, p.category_id]));
-        return { id: f.id, name: f.name, date: day(f.event_date), time: String(f.serving_time).slice(0, 5), endTime: f.end_time ? String(f.end_time).slice(0, 5) : undefined, session: f.session ?? undefined, foodTypeId: f.food_type_id ?? undefined, venue: f.venue, pax: f.pax, packageId: f.package_id ?? undefined, itemIds: picked.map((p) => p.item_id), itemNotes: Object.keys(notes).length ? notes : undefined, itemPrices: Object.keys(prices).length ? prices : undefined, charges: Array.isArray(f.charges) && f.charges.length ? f.charges : undefined, mainRate: f.main_rate === null || f.main_rate === undefined ? undefined : Number(f.main_rate), itemPax: Object.keys(prep).length ? prep : undefined, packagePrice: f.package_price === null || f.package_price === undefined ? undefined : Number(f.package_price), categoryPrices: f.category_prices && typeof f.category_prices === "object" && Object.keys(f.category_prices).length ? Object.fromEntries(Object.entries(f.category_prices).map(([k, v]) => [k, Number(v)])) : undefined, swaminarayanPct: Number(f.swaminarayan_pct) > 0 ? Number(f.swaminarayan_pct) : undefined, itemCats: Object.keys(placed).length ? placed : undefined };
+        return { id: f.id, name: f.name, date: day(f.event_date), time: String(f.serving_time).slice(0, 5), endTime: f.end_time ? String(f.end_time).slice(0, 5) : undefined, session: f.session ?? undefined, foodTypeId: f.food_type_id ?? undefined, venue: f.venue, pax: f.pax, packageId: f.package_id ?? undefined, itemIds: picked.map((p) => p.item_id), itemNotes: Object.keys(notes).length ? notes : undefined, itemPrices: Object.keys(prices).length ? prices : undefined, charges: Array.isArray(f.charges) && f.charges.length ? f.charges : undefined, mainRate: f.main_rate === null || f.main_rate === undefined ? undefined : Number(f.main_rate), itemPax: Object.keys(prep).length ? prep : undefined, packagePrice: f.package_price === null || f.package_price === undefined ? undefined : Number(f.package_price), categoryPrices: f.category_prices && typeof f.category_prices === "object" && Object.keys(f.category_prices).length ? Object.fromEntries(Object.entries(f.category_prices).map(([k, v]) => [k, Number(v)])) : undefined, swaminarayanPct: Number(f.swaminarayan_pct) > 0 ? Number(f.swaminarayan_pct) : undefined, menuOrderId: f.menu_order_id || undefined, itemCats: Object.keys(placed).length ? placed : undefined };
       });
   const extraRows = rowsOf(extras, "Loading extra charges");
   const extrasOf = (key: "quotation_id" | "order_id", id: string): ExtraCharge[] => extraRows.filter((e) => e[key] === id).map((e) => ({ id: e.id, label: e.label, amount: Number(e.amount) }));
@@ -446,7 +448,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
     clients: rowsOf(clients, "Loading clients").map((c) => {
       return { id: c.id, name: c.name, phone: c.phone, email: c.email ?? undefined, address: c.address ?? undefined, gstin: c.gstin ?? undefined, type: c.client_type, tags: c.tags ?? [], language: c.language, birthday: c.birthday ? String(c.birthday).slice(0, 10) : undefined, anniversary: c.anniversary ? String(c.anniversary).slice(0, 10) : undefined, referralCode: c.referral_code ?? undefined, referredBy: c.referred_by ?? undefined, credit: Number(c.credit ?? 0), altPhone: c.alt_phone ?? undefined };
     }),
-    categories: rowsOf(categories, "Loading categories").map((c) => ({ id: c.id, name: c.name, icon: c.icon, parentId: c.parent_id ?? undefined, atBooking: c.priced_at_booking ? true : undefined, ...(c.price !== null && c.price !== undefined && Number(c.price) > 0 ? { price: Number(c.price), priceSet: c.price_set && c.price_set > 1 ? c.price_set : undefined } : {}) })),
+    categories: rowsOf(categories, "Loading categories").map((c) => ({ id: c.id, name: c.name, icon: c.icon, parentId: c.parent_id ?? undefined, atBooking: c.priced_at_booking ? true : undefined, ...(c.price !== null && c.price !== undefined && Number(c.price) > 0 ? { price: Number(c.price), priceSet: c.price_set && c.price_set > 1 ? c.price_set : undefined } : {}), ...(Array.isArray(c.dish_order) && c.dish_order.length ? { dishOrder: c.dish_order.map(String) } : {}) })),
     items: rowsOf(items, "Loading the menu").map((i) => ({
       id: i.id,
       name: i.name,
@@ -577,6 +579,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
     swaminarayanReady: schema.swaminarayan,
     assetPhotosReady: schema.assetPhotos,
     alsoInReady: schema.alsoIn,
+    menuOrderReady: schema.menuOrder,
   };
 }
 

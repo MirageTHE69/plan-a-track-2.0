@@ -1,8 +1,9 @@
-import { byName, isWithin, lineage, placeItems, roots } from "./categories";
+import { isWithin, lineage, placeItems } from "./categories";
+import { orderFor, sequence } from "./menu-order";
 import { additionLine } from "./packages";
 import { sessionLabel } from "./services";
 import { swaminarayanText } from "./services";
-import type { Client, Coordinator, EventFunction, FoodType, Letterhead, LetterheadDesign, MenuCategory, MenuItem, MenuPackage, Tenant } from "./types";
+import type { Client, Coordinator, DocSettings, EventFunction, FoodType, Letterhead, LetterheadDesign, MenuCategory, MenuItem, MenuPackage, Tenant } from "./types";
 import { parseDate } from "./utils";
 
 // The event menu on the caterer's letterhead (Order → Documents). This file turns a booking into the document's
@@ -124,7 +125,7 @@ const PER_ROW = { two: 36, one: 22 };
 
 /**
  * The booking as the letterhead menu shows it: the client and venue for the cover, and each event's dishes by
- * top-level category (A to Z), with a sub-heading for each sub-category below it.
+ * top-level category (in the event's menu order, else A to Z), with a sub-heading for each sub-category below it.
  */
 export function letterheadBooking(o: {
   number: string;
@@ -136,19 +137,22 @@ export function letterheadBooking(o: {
   foodTypes: FoodType[];
   brand: string;
   coordinator?: Coordinator;
+  /** The account's document settings, for the menu order each event prints in */
+  docs?: DocSettings;
 }): LhBooking {
   const fns = [...o.functions].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const meal = (f: EventFunction) => o.foodTypes.find((t) => t.id === f.foodTypeId)?.name || f.name || "Event";
   const events: LhEvent[] = fns.map((f) => {
     const picked = f.itemIds.map((id) => placeItems(f, o.items).find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
     const rows: LhRow[] = [];
-    const children = (id: string) => o.categories.filter((c) => c.parentId === id).sort(byName);
+    const seq = sequence(orderFor(f, o.docs, o.foodTypes), o.categories);
+    const children = seq.children;
     // One row: its dishes straight in the category first, then each category under it as an italic sub-heading.
     const addRows = (label: string, parentId: string, dishes: MenuItem[]) => {
       const kids = children(parentId);
       const flat: { sub?: string; name: string }[] = [
-        ...dishes.filter((i) => !kids.some((k) => isWithin(i.categoryId, k.id))).sort(byName).map((i) => ({ name: i.name })),
-        ...kids.flatMap((k) => dishes.filter((i) => lineage(i.categoryId).includes(k.id)).sort(byName).map((i) => ({ sub: k.name, name: i.name }))),
+        ...seq.sortDishes(dishes.filter((i) => !kids.some((k) => isWithin(i.categoryId, k.id)))).map((i) => ({ name: i.name })),
+        ...kids.flatMap((k) => seq.sortDishes(dishes.filter((i) => lineage(i.categoryId).includes(k.id))).map((i) => ({ sub: k.name, name: i.name }))),
       ];
       const oneCol = flat.some((x) => x.name.length > 28);
       const per = oneCol ? PER_ROW.one : PER_ROW.two;
@@ -163,8 +167,9 @@ export function letterheadBooking(o: {
       }
     };
     // A category with sub-categories gives a row to each (Live counter › Pebble cooking › The Art of Stone reads
-    // "PEBBLE COOKING" with "The Art of Stone" under it); one without is a row of its own. A to Z throughout.
-    for (const root of roots(o.categories)) {
+    // "PEBBLE COOKING" with "The Art of Stone" under it); one without is a row of its own. In the event's menu
+    // order throughout (A to Z when the caterer has none).
+    for (const root of seq.roots) {
       const inRoot = picked.filter((i) => isWithin(i.categoryId, root.id));
       if (!inRoot.length) continue;
       const subs = children(root.id);
