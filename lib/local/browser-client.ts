@@ -35,7 +35,8 @@ async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T
   if (session?.access_token) headers.set("Authorization", `Bearer ${session.access_token}`);
   const response = await fetch(path, { ...init, headers });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error ?? `Request failed (${response.status})`);
+  // Routes answer { error: "text" } or, for database requests, { error: { message } }: show the words either way.
+  if (!response.ok) throw new Error((typeof body.error === "string" ? body.error : body.error?.message) || `Request failed (${response.status})`);
   return body as T;
 }
 

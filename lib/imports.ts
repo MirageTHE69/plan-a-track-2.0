@@ -213,7 +213,7 @@ function planCategory(parent: string, name: string) {
   const s = useStore.getState();
   const id = uid();
   plan.known.push({ id, name: name.trim(), parent });
-  plan.added.push({ id, name: name.trim(), icon: s.categories.find((c) => c.id === parent)?.icon ?? plan.added.find((c) => c.id === parent)?.icon ?? "Utensils", sort_order: s.categories.length + plan.added.length, ...(schema.subcategories ? { parent_id: parent || null } : {}) });
+  plan.added.push({ id, name: name.trim(), icon: s.categories.find((c) => c.id === parent)?.icon ?? plan.added.find((c) => c.id === parent)?.icon ?? "Utensils", sort_order: s.categories.length + plan.added.length, ...(schema.subcategories ? { parent_id: parent || null } : {}), ...(schema.mainRate ? { priced_at_booking: false } : {}) });
   return id;
 }
 /** "Main course" plus "Sabji > Paneer sabji", or one path "Main course > Sabji", to a category id (made if new). */

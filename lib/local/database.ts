@@ -124,7 +124,9 @@ async function runTable(client: PoolClient, request: QueryRequest): Promise<Quer
     const rows = await normalizeRows(client, tableName, request.values);
     if (!rows.length) return { data: [], error: null };
     const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
-    const valueSql = rows.map((row) => `(${columns.map((column) => { params.push(row[column] ?? null); return `$${params.length}`; }).join(", ")})`).join(", ");
+    // A row sent without a column another row has gets the column's default, not null: a batch of rows where only
+    // some carry a flag (priced_at_booking) would otherwise break a not-null column. A value sent as null stays null.
+    const valueSql = rows.map((row) => `(${columns.map((column) => { if (!(column in row)) return "default"; params.push(row[column] ?? null); return `$${params.length}`; }).join(", ")})`).join(", ");
     let conflict = "";
     if (request.action === "upsert") {
       const keys = await keysFor(client, tableName);
