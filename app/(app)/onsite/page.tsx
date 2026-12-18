@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/primitives";
 import { checkSteps, useOps } from "@/lib/operations";
 import { useStore } from "@/lib/store";
 import { addDays, isoDate, num, parseDate } from "@/lib/utils";
+import { NextEventDays, onDuty } from "@/components/shared/event-days";
 
 function DayList({ onPick }: { onPick: (id: string) => void }) {
   const [date, setDate] = React.useState(() => isoDate(new Date()));
@@ -21,7 +22,7 @@ function DayList({ onPick }: { onPick: (id: string) => void }) {
   const issues = useOps((s) => s.issues);
   const step = (n: number) => setDate(isoDate(addDays(parseDate(date), n)));
   const day = orders
-    .filter((o) => o.status !== "cancelled" && o.status !== "tentative")
+    .filter(onDuty)
     .flatMap((o) => o.functions.filter((f) => f.date === date).map((fn) => ({ order: o, fn })))
     .sort((a, b) => a.fn.time.localeCompare(b.fn.time));
   return (
@@ -33,7 +34,7 @@ function DayList({ onPick }: { onPick: (id: string) => void }) {
         {date !== isoDate(new Date()) && <Button variant="ghost" onClick={() => setDate(isoDate(new Date()))}>Today</Button>}
       </div>
       {day.length === 0 ? (
-        <div className="mt-6"><EmptyState icon={ClipboardCheck} title="No functions on this day" help="Pick the day of the event. Each confirmed function on it opens as a screen for the supervisor at the venue." /></div>
+        <div className="mt-6"><EmptyState icon={ClipboardCheck} title="No functions on this day" help="Pick the day of the event. Each function on it (confirmed or tentative) opens as a screen for the supervisor at the venue." /><NextEventDays orders={orders} from={date} onPick={setDate} /></div>
       ) : (
         <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           {day.map(({ order, fn }) => {
@@ -46,6 +47,7 @@ function DayList({ onPick }: { onPick: (id: string) => void }) {
                   <p className="flex flex-wrap items-center gap-2 font-heading text-lg font-semibold">
                     {clients.find((c) => c.id === order.clientId)?.name} · {fn.name}
                     {rec?.signedAt ? <Badge tone="success"><CheckCircle2 />Signed off</Badge> : done > 0 ? <Badge tone="primary">Live</Badge> : null}
+                    {order.status === "tentative" && <Badge tone="warning">Tentative</Badge>}
                     {open > 0 && <Badge tone="danger">{open} open {open === 1 ? "issue" : "issues"}</Badge>}
                   </p>
                   <p className="tnum mt-1 flex flex-wrap gap-x-3 text-sm text-text-muted"><span><ServiceLabel fn={fn} /></span><span>{num(fn.pax)} guests</span><span className="inline-flex items-center gap-1"><MapPin className="size-3.5" strokeWidth={1.75} />{fn.venue}</span></p>

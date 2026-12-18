@@ -12,6 +12,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Card, Chip, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { Sheet } from "@/components/ui/sheet";
 import { VendorPriceList } from "@/components/supply/vendor-price-list";
+import { DeleteVendorDialog } from "@/components/supply/delete-vendor";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { agencyScore, vendorBalance, vendorsFor } from "@/lib/supply";
 import { useSupply } from "@/lib/supply-store";
@@ -45,6 +46,7 @@ function VendorSheet({ vendor, onClose }: { vendor?: Vendor; onClose: () => void
   const [ref, setRef] = React.useState("");
   const [mode, setMode] = React.useState<PaymentMode>("bank");
   const canPay = role === "owner" || role === "accountant";
+  const [deleting, setDeleting] = React.useState(false);
 
   const rates = vendor ? vendorRates.filter((r) => r.vendorId === vendor.id) : [];
   const dishes = vendor ? items.filter((i) => i.agencyId === vendor.id) : [];
@@ -87,7 +89,7 @@ function VendorSheet({ vendor, onClose }: { vendor?: Vendor; onClose: () => void
   );
 
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={vendor ? vendor.name : "Add vendor"} description={vendor ? typeLabel(vendor.type) : undefined} wide={!!vendor} footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" disabled={!valid} onClick={save}>Save vendor</Button></>}>
+    <Sheet open onOpenChange={(o) => !o && onClose()} title={vendor ? vendor.name : "Add vendor"} description={vendor ? typeLabel(vendor.type) : undefined} wide={!!vendor} footer={<>{vendor && role === "owner" && <Button variant="ghost" className="mr-auto text-danger" onClick={() => setDeleting(true)}><Trash2 strokeWidth={1.75} />Delete vendor</Button>}<Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" disabled={!valid} onClick={save}>Save vendor</Button></>}>
       {!vendor ? profile : (
         <Tabs defaultValue="ledger">
           <TabsList>
@@ -165,6 +167,7 @@ function VendorSheet({ vendor, onClose }: { vendor?: Vendor; onClose: () => void
           <TabsContent value="profile">{profile}</TabsContent>
         </Tabs>
       )}
+      {vendor && deleting && <DeleteVendorDialog vendor={vendor} open onOpenChange={(o) => !o && setDeleting(false)} onDeleted={onClose} />}
     </Sheet>
   );
 }
@@ -176,6 +179,8 @@ export default function VendorsPage() {
   const [type, setType] = React.useState<VendorType | "all">("all");
   const [query, setQuery] = React.useState("");
   const [open, setOpen] = React.useState<string | "new" | null>(null);
+  const [deleting, setDeleting] = React.useState<string | null>(null);
+  const owner = useCurrentUser().role === "owner";
   const shown = missingFirst(vendors, (v) => v.name, (v) => !v.phone.trim()).filter((v) => (type === "all" || v.type === type) && (!query.trim() || v.name.toLowerCase().includes(query.trim().toLowerCase())));
   const current = vendors.find((v) => v.id === open);
 
@@ -201,8 +206,8 @@ export default function VendorsPage() {
               const score = agencyScore(v.id, outsourceOrders);
               const supplies = v.type === "food_agency" ? dishCount(v.id) : vendorRates.filter((r) => r.vendorId === v.id).length;
               return (
-                <Card key={v.id} className="p-0">
-                  <button type="button" onClick={() => setOpen(v.id)} className="flex w-full items-start gap-3 rounded-xl p-4 text-left hover:bg-surface-muted/40">
+                <Card key={v.id} className="flex items-start p-0">
+                  <button type="button" onClick={() => setOpen(v.id)} className="flex min-w-0 flex-1 items-start gap-3 rounded-xl p-4 text-left hover:bg-surface-muted/40">
                     <Avatar name={v.name} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-heading text-base font-semibold">{v.name}{!v.phone.trim() && <Badge tone="warning" className="ml-2 align-middle">No phone</Badge>}</span>
@@ -211,6 +216,7 @@ export default function VendorsPage() {
                     </span>
                     <span className="tnum shrink-0 text-right text-sm"><span className={cn("block font-semibold", bal > 0 && "text-warning")}>{bal === 0 ? "Settled" : money(Math.abs(bal))}</span>{bal !== 0 && <span className="block text-xs text-text-muted">{bal > 0 ? "to pay" : "advance"}</span>}</span>
                   </button>
+                  {owner && <Button variant="ghost" size="icon" className="m-2 shrink-0 text-text-muted hover:text-danger" aria-label={`Delete ${v.name}`} onClick={() => setDeleting(v.id)}><Trash2 strokeWidth={1.75} /></Button>}
                 </Card>
               );
             })}
@@ -218,6 +224,7 @@ export default function VendorsPage() {
         )}
       </SupplyGate>
       {open && <VendorSheet key={open} vendor={current} onClose={() => setOpen(null)} />}
+      {deleting && vendors.some((v) => v.id === deleting) && <DeleteVendorDialog key={deleting} vendor={vendors.find((v) => v.id === deleting)!} open onOpenChange={(o) => !o && setDeleting(null)} />}
     </>
   );
 }

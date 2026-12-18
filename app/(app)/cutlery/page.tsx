@@ -24,6 +24,7 @@ import { Badge } from "@/components/shared/badges";
 const categories = ["Crockery", "Cutlery", "Glassware", "Serving", "Kitchen", "Furniture", "Linen", "Other"];
 const bases: { id: RuleBasis; label: string }[] = [
   { id: "per_guest", label: "Per guest" },
+  { id: "per_guests", label: "For every so many guests (slab)" },
   { id: "per_dish", label: "Per dish on the menu" },
   { id: "per_function", label: "Fixed number per function" },
   { id: "manual", label: "Entered by hand each time" },
@@ -33,6 +34,7 @@ function ruleText(a: Asset, categoryName?: string) {
   if (a.ruleBasis === "per_guest") return `${a.ruleValue} per guest`;
   if (a.ruleBasis === "per_dish") return `${a.ruleValue} per ${categoryName ? `${categoryName.toLowerCase()} dish` : "dish"}`;
   if (a.ruleBasis === "per_function") return `${a.ruleValue} per function`;
+  if (a.ruleBasis === "per_guests") return a.ruleGuests ? `${a.ruleValue} per ${a.ruleGuests} guests` : "Set the guests per slab";
   return "By hand";
 }
 
@@ -41,10 +43,13 @@ function AssetSheet({ asset, onClose }: { asset?: Asset; onClose: () => void }) 
   const saveAsset = useSupply((s) => s.saveAsset);
   const chargesReady = useStore((s) => s.chargesReady);
   const photosReady = useStore((s) => s.assetPhotosReady);
+  const slabsReady = useStore((s) => s.guestSlabsReady);
   const [form, setForm] = React.useState<Omit<Asset, "id">>(() => asset ?? { name: "", category: "Crockery", totalQty: 0, replacementCost: 0, location: "", ruleBasis: "per_guest", ruleValue: 1 });
-  const example = form.ruleBasis === "per_guest" ? `300 guests need ${num(Math.ceil(300 * form.ruleValue))}.` : form.ruleBasis === "per_dish" ? `A menu with 5 such dishes needs ${num(Math.ceil(5 * form.ruleValue))}.` : form.ruleBasis === "per_function" ? `Every function gets ${num(Math.ceil(form.ruleValue))}.` : "Nothing is added automatically.";
+  const slab = form.ruleGuests ?? 0;
+  const perSlab = Math.ceil(form.ruleValue);
+  const example = form.ruleBasis === "per_guests" ? (slab > 0 ? `Up to ${num(slab)} guests: ${num(perSlab)}. ${num(slab + 1)} to ${num(slab * 2)}: ${num(perSlab * 2)}. ${num(slab * 2 + 1)} to ${num(slab * 3)}: ${num(perSlab * 3)}.` : "Type how many guests one slab covers.") : form.ruleBasis === "per_guest" ? `300 guests need ${num(Math.ceil(300 * form.ruleValue))}.` : form.ruleBasis === "per_dish" ? `A menu with 5 such dishes needs ${num(Math.ceil(5 * form.ruleValue))}.` : form.ruleBasis === "per_function" ? `Every function gets ${num(Math.ceil(form.ruleValue))}.` : "Nothing is added automatically.";
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={asset ? asset.name : "Add item"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!form.name.trim()} onClick={() => { saveAsset({ ...form, name: form.name.trim(), id: asset?.id }); toast.success(asset ? "Item updated" : "Item added"); onClose(); }}>Save</Button></>}>
+    <Sheet open onOpenChange={(o) => !o && onClose()} title={asset ? asset.name : "Add item"} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!form.name.trim() || (form.ruleBasis === "per_guests" && !(slab > 0))} onClick={() => { saveAsset({ ...form, name: form.name.trim(), id: asset?.id }); toast.success(asset ? "Item updated" : "Item added"); onClose(); }}>Save</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         {photosReady && <AssetPhoto path={form.photoPath} name={form.name} onChange={(photoPath) => setForm((f) => ({ ...f, photoPath }))} />}
         <Field label="Item" className="col-span-2"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Dinner plate" /></Field>
@@ -53,8 +58,9 @@ function AssetSheet({ asset, onClose }: { asset?: Asset; onClose: () => void }) 
         <Field label="Total you own"><Num className="text-left" value={form.totalQty} onChange={(v) => setForm({ ...form, totalQty: Math.round(v) })} /></Field>
         <Field label="Replacement cost each" hint="Used to value breakage and loss."><MoneyInput value={form.replacementCost} onChange={(v) => setForm({ ...form, replacementCost: v })} /></Field>
         {chargesReady && <Field label="Rent per piece" className="col-span-2" hint="What the client is charged for one piece for one event. Fills in when cutlery is added to an event in a quotation or booking."><MoneyInput label="Rent per piece" value={form.rentRate ?? 0} onChange={(v) => setForm({ ...form, rentRate: v })} /></Field>}
-        <Field label="How many does an event need?" className="col-span-2"><Select value={form.ruleBasis} onChange={(e) => setForm({ ...form, ruleBasis: e.target.value as RuleBasis })}>{bases.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</Select></Field>
-        {form.ruleBasis !== "manual" && <Field label="Quantity" hint={example}><Num className="text-left" value={form.ruleValue} onChange={(v) => setForm({ ...form, ruleValue: v })} /></Field>}
+        <Field label="How many does an event need?" className="col-span-2"><Select value={form.ruleBasis} onChange={(e) => setForm({ ...form, ruleBasis: e.target.value as RuleBasis })}>{bases.filter((b) => b.id !== "per_guests" || slabsReady || form.ruleBasis === "per_guests").map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</Select></Field>
+        {form.ruleBasis === "per_guests" && <Field label="Guests per slab" hint="150 means one set for up to 150 guests, two for 151 to 300."><Num className="text-left" value={form.ruleGuests ?? 0} onChange={(v) => setForm({ ...form, ruleGuests: Math.max(0, Math.round(v)) || undefined })} /></Field>}
+        {form.ruleBasis !== "manual" && <Field label={form.ruleBasis === "per_guests" ? "Quantity per slab" : "Quantity"} hint={example}><Num className="text-left" value={form.ruleValue} onChange={(v) => setForm({ ...form, ruleValue: v })} /></Field>}
         {form.ruleBasis === "per_dish" && (
           <Field label="Count dishes from"><Select value={form.ruleCategoryId ?? ""} onChange={(e) => setForm({ ...form, ruleCategoryId: e.target.value || undefined })}><option value="">Every category</option>{menuCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         )}

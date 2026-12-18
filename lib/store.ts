@@ -154,6 +154,7 @@ interface Actions {
   /** False until 0031: a dish shown in several categories */
   alsoInReady: boolean;
   menuOrderReady: boolean;
+  guestSlabsReady: boolean;
   /** Puts the categories in this order everywhere the menu is shown. */
   reorderCategories: (ids: string[]) => void;
   /** The order a category's dishes print in on menus (0032) */
@@ -199,7 +200,7 @@ const blankTenant: Tenant = {
 };
 
 const signedOut = {
-  tenantId: "", tenant: blankTenant, users: [], clients: [], categories: [], items: [], packages: [], enquiries: [], quotations: [], orders: [], branches: [], branchesEnabled: false, myBranch: "", servicesReady: false, packageExtrasReady: false, referralsReady: false, chargesReady: false, subcategoriesReady: false, contactsReady: false, eventTypes: [], eventTypesReady: false, subEventsReady: false, samplePhotos: [], samplePhotosReady: false, mainRateReady: false, dishGuestsReady: false, categoryPricesReady: false, categoryPriceReady: false, packageSuggestionsReady: false, swaminarayanReady: false, assetPhotosReady: false, alsoInReady: false, menuOrderReady: false,
+  tenantId: "", tenant: blankTenant, users: [], clients: [], categories: [], items: [], packages: [], enquiries: [], quotations: [], orders: [], branches: [], branchesEnabled: false, myBranch: "", servicesReady: false, packageExtrasReady: false, referralsReady: false, chargesReady: false, subcategoriesReady: false, contactsReady: false, eventTypes: [], eventTypesReady: false, subEventsReady: false, samplePhotos: [], samplePhotosReady: false, mainRateReady: false, dishGuestsReady: false, categoryPricesReady: false, categoryPriceReady: false, packageSuggestionsReady: false, swaminarayanReady: false, assetPhotosReady: false, alsoInReady: false, menuOrderReady: false, guestSlabsReady: false,
   currentUserId: "", myRole: "owner" as Role, viewAs: undefined, signedIn: false, setupDone: false,
 };
 

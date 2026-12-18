@@ -38,7 +38,7 @@ function check<T>(res: { data: T; error: { message: string } | null }, what: str
  * package additions and archiving; referrals once 0014 has added referral codes, raw material changes and
  * per-quotation dish prices; subcategories once 0015 has added parent categories; contacts once 0016 has
  * added the client's second phone and the coordinator. */
-export const schema = { coordinator: false, supply: false, services: false, packageExtras: false, referrals: false, subcategories: false, contacts: false, charges: false, mainRate: false, subEvents: false, dishGuests: false, categoryPrices: false, recipeBook: false, vendorItems: false, categoryPrice: false, estimates: false, packageSuggestions: false, swaminarayan: false, assetPhotos: false, alsoIn: false, menuOrder: false };
+export const schema = { coordinator: false, supply: false, services: false, packageExtras: false, referrals: false, subcategories: false, contacts: false, charges: false, mainRate: false, subEvents: false, dishGuests: false, categoryPrices: false, recipeBook: false, vendorItems: false, categoryPrice: false, estimates: false, packageSuggestions: false, swaminarayan: false, assetPhotos: false, alsoIn: false, menuOrder: false, guestSlabs: false };
 
 export async function probeSupply(sb: SB) {
   schema.supply = !(await sb.from("ingredients").select("id").limit(1)).error;
@@ -351,6 +351,7 @@ export interface Loaded {
   /** False until 0031: a dish in several categories */
   alsoInReady: boolean;
   menuOrderReady: boolean;
+  guestSlabsReady: boolean;
   /** The branch this person is tied to, if the owner assigned one */
   myBranch: string;
 }
@@ -375,6 +376,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
   schema.swaminarayan = !(await sb.from("event_functions").select("swaminarayan_pct").limit(1)).error;
   schema.menuOrder = !(await sb.from("menu_categories").select("dish_order").limit(1)).error && !(await sb.from("event_functions").select("menu_order_id").limit(1)).error;
   schema.assetPhotos = !(await sb.from("assets").select("photo_path").limit(1)).error;
+  schema.guestSlabs = !(await sb.from("assets").select("rule_guests").limit(1)).error;
   // One dish in many categories, and the category each event dish was picked from (0031)
   schema.alsoIn = !(await sb.from("menu_items").select("also_in").limit(1)).error && !(await sb.from("function_items").select("category_id").limit(1)).error;
   schema.dishGuests = !(await sb.from("function_items").select("prep_pax").limit(1)).error && !(await sb.from("event_functions").select("package_price").limit(1)).error;
@@ -580,6 +582,7 @@ export async function loadAll(sb: SB, userId: string, preferredBranch = ""): Pro
     assetPhotosReady: schema.assetPhotos,
     alsoInReady: schema.alsoIn,
     menuOrderReady: schema.menuOrder,
+    guestSlabsReady: schema.guestSlabs,
   };
 }
 

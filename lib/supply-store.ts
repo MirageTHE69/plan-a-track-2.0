@@ -72,6 +72,8 @@ interface Actions {
   vendorItemsReady: boolean;
   saveVendorItem: (item: Omit<VendorItem, "id"> & { id?: string }) => void;
   deleteVendorItem: (id: string) => void;
+  /** Deletes a vendor with nothing in the accounts (checked in the database first); throws with what is linked otherwise. */
+  deleteVendor: (id: string) => Promise<void>;
   setVendorRate: (vendorId: string, ingredientId: string, rate: number | null) => void;
   createPos: (drafts: PoDraft[]) => Promise<PurchaseOrder[]>;
   setPoStatus: (id: string, status: PoStatus) => void;
@@ -253,6 +255,26 @@ export const useSupply = create<SupplyStore>()((set, get) => {
     deleteVendorItem: (id) => {
       set((s) => ({ vendorItems: s.vendorItems.filter((v) => v.id !== id) }));
       background((sb) => ok(sb.from("vendor_items").delete().eq("id", id), "Saving the price list"));
+    },
+
+    deleteVendor: async (id) => {
+      const vendor = get().vendors.find((v) => v.id === id);
+      if (!vendor) return;
+      await write(async (sb) => {
+        // Asked of the database, not only the screen: bills or payments may not all be loaded here.
+        const checks: [string, string, string][] = [["vendor_bills", "vendor_id", "bills"], ["vendor_payments", "vendor_id", "payments"], ["purchase_orders", "vendor_id", "purchase orders"], ["outsource_orders", "vendor_id", "agency orders"], ["worker_payments", "contractor_id", "contractor payments"]];
+        const found: string[] = [];
+        for (const [table, column, what] of checks) {
+          const { data, error } = await sb.from(table).select("id").eq(column, id).limit(1);
+          if (error) throw new Error(`Checking the ${what}: ${error.message}`);
+          if ((data ?? []).length) found.push(what);
+        }
+        if (found.length) throw new Error(`${vendor.name} has ${found.join(", ")} in the accounts, so this vendor is kept to keep the books right.`);
+        await ok(sb.from("vendors").delete().eq("id", id), "Deleting the vendor");
+      });
+      // Rates and the price list go with the vendor; dishes, workers and vehicles just lose the link.
+      set((s) => ({ vendors: s.vendors.filter((v) => v.id !== id), vendorRates: s.vendorRates.filter((r) => r.vendorId !== id), vendorItems: s.vendorItems.filter((v) => v.vendorId !== id) }));
+      useStore.setState((s) => ({ items: s.items.map((i) => (i.agencyId === id ? { ...i, agencyId: undefined } : i)) }));
     },
 
     saveVendor: (vendor) => {

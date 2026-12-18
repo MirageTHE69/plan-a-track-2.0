@@ -126,9 +126,16 @@ export function agencyScore(vendorId: string, orders: OutsourceOrder[]) {
 }
 
 /** How many of an asset a function needs, from the asset's rule. */
+/** How many slabs of `size` guests a function has: 150 guests in slabs of 150 is 1, 151 is 2. No guests, no slabs. */
+export function guestSlabs(pax: number, size?: number) {
+  if (!(pax > 0) || !size || size <= 0) return 0;
+  return Math.ceil(pax / size);
+}
+
 export function assetRequirement(asset: Asset, fn: Pick<EventFunction, "pax" | "itemIds">, items: MenuItem[]) {
   if (asset.ruleBasis === "per_guest") return Math.ceil(fn.pax * asset.ruleValue);
   if (asset.ruleBasis === "per_function") return Math.ceil(asset.ruleValue);
+  if (asset.ruleBasis === "per_guests") return guestSlabs(fn.pax, asset.ruleGuests) * Math.ceil(asset.ruleValue);
   if (asset.ruleBasis === "per_dish") {
     const dishes = items.filter((i) => fn.itemIds.includes(i.id) && (!asset.ruleCategoryId || isWithin(i.categoryId, asset.ruleCategoryId))).length;
     return Math.ceil(dishes * asset.ruleValue);

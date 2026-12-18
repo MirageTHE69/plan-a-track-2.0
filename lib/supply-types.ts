@@ -146,7 +146,7 @@ export interface OutsourceOrder {
   lines: OutsourceLine[];
 }
 
-export type RuleBasis = "per_guest" | "per_dish" | "per_function" | "manual";
+export type RuleBasis = "per_guest" | "per_guests" | "per_dish" | "per_function" | "manual";
 
 export interface Asset {
   id: string;
@@ -161,6 +161,8 @@ export interface Asset {
   ruleValue: number;
   /** For per_dish rules: count only dishes of this menu category */
   ruleCategoryId?: string;
+  /** For per_guests rules: one slab of guests (150 means ruleValue pieces for up to 150 guests, twice that up to 300); needs 0033 */
+  ruleGuests?: number;
   /** Storage path of the item's photo, for a thumbnail; absent until 0030 has been run */
   photoPath?: string;
 }
